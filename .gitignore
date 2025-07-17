@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+.DS_Store
+server-console.txt
+icon_small.png
+icon_workshop.png

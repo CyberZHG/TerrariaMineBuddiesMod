@@ -1,0 +1,95 @@
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Terraria;
+
+namespace MineBuddies.Common.Bots.Tasks;
+
+// Uses the magic mirror to return to the shared spawn (buddies never teleport
+// back out to the player — they walk). Covers three cases:
+//   R16: inventory is full and there is no boss fight — go home to offload.
+//   R19: the followed player has died and no monsters are left — regroup home.
+//   R10: the player mirrored back to spawn and left us behind — follow by mirror.
+public sealed class RecallHomeTask : BotTask
+{
+	public RecallHomeTask(Bot bot) : base(bot)
+	{
+	}
+
+	public override string NameKey => "RecallHome";
+
+	const float FullScore = 52f;
+	const float RegroupScore = 60f;
+	const float HostileRadius = 16f * 40f;
+	const float BossRadius = 16f * 150f;
+	const float FarFromPlayerTiles = 120f;
+	const float SpawnRadiusTiles = 60f;
+
+	bool recalled;
+
+	public override float Evaluate()
+	{
+		if (Bot.Npc == null || !CarriesRecall(Avatar) || InBossFight())
+			return 0f;
+		if (OwnerDeadAndSafe())
+			return RegroupScore;
+		if (Inventory.IsNearlyFull(Avatar))
+			return FullScore;
+		if (OwnerMirroredToSpawn())
+			return RegroupScore;
+		return 0f;
+	}
+
+	bool InBossFight() => Bosses.BossCatalog.NearestActiveBoss(Bot.Center, BossRadius) != null;
+
+	bool OwnerDeadAndSafe()
+	{
+		var owner = Owner();
+		return owner is { dead: true } && Engagement.NearestHostile(Bot, HostileRadius, false) == null;
+	}
+
+	bool OwnerMirroredToSpawn()
+	{
+		var owner = Owner();
+		if (owner == null)
+			return false;
+		var spawn = new Vector2(Main.spawnTileX * 16f, Main.spawnTileY * 16f);
+		return Vector2.Distance(owner.Center, spawn) < SpawnRadiusTiles * 16f
+			&& Vector2.Distance(Bot.Center, owner.Center) > FarFromPlayerTiles * 16f;
+	}
+
+	Player Owner() => Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers && Main.player[Bot.FollowPlayer] is { active: true } player ? player : null;
+
+	public override void Start()
+	{
+		base.Start();
+		recalled = false;
+	}
+
+	public override void Tick()
+	{
+		// Grab anything useful right here first (R10), then mirror home.
+		Bot.Hands.CollectNearbyItems();
+		if (NearbyUsefulDrop())
+		{
+			Bot.Motor.Stop();
+			return;
+		}
+		if (!recalled)
+			recalled = TryRecallHome();
+		IsFinished = recalled;
+	}
+
+	bool NearbyUsefulDrop()
+	{
+		var npc = Bot.Npc;
+		if (npc == null)
+			return false;
+		var area = npc.Hitbox;
+		area.Inflate(Player.defaultItemGrabRange, Player.defaultItemGrabRange);
+		foreach (var item in Main.ActiveItems)
+			if (area.Intersects(item.Hitbox) && item.noGrabDelay == 0
+				&& DropRules.MayGrab(Bot, item, item.whoAmI) && Inventory.HasRoomFor(Avatar, item) && !Junk.IsUnwanted(Bot, item))
+				return true;
+		return false;
+	}
+}

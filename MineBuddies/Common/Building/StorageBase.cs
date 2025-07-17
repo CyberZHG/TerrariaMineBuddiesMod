@@ -1,0 +1,302 @@
+using System.Collections.Generic;
+using System.Linq;
+using MineBuddies.Common.Systems;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using Terraria.Localization;
+using Terraria.ModLoader.IO;
+
+namespace MineBuddies.Common.Building;
+
+public enum BuddyShelfCategory
+{
+	Weapons,
+	Tools,
+	Armor,
+	Accessories,
+	Ores,
+	Critters,
+	Furniture,
+	Blocks,
+	Potions,
+	Ammo,
+	Dyes,
+	Bait,
+	Materials,
+	Misc
+}
+
+public enum BuildOpKind
+{
+	Block,
+	Wall,
+	Platform,
+	Door,
+	Chest,
+	Sign,
+	FreeChest,
+	FreeSign
+}
+
+public readonly record struct BuildOp(BuildOpKind Kind, Point Tile, BuddyShelfCategory Category);
+
+// The one storage base all buddies share. It sits on the surface to one side of
+// the world spawn: a grey-brick shell with grey-brick-wall backing, divided by
+// stone platform shelves into category rows of chests, a stone door on each side
+// with five platforms outside, and a free-use chest + sign at one platform end.
+// This module only describes the geometry and bookkeeping; StorageBuildTask lays
+// the tiles one at a time using the buddy's hands.
+public static class StorageBase
+{
+	public const int InteriorWidth = 22;
+	public const int ShelfSpacing = 3;
+	const int ExpansionShelves = 5;
+	const int OutsidePlatforms = 5;
+	const int SideGap = 4;
+
+	public static int Shelves;
+	public static int FreeChestSide = 1;
+	public static int BuilderId = -1;
+
+	public static readonly BuddyShelfCategory[] RowCategories =
+	{
+		BuddyShelfCategory.Weapons, BuddyShelfCategory.Tools, BuddyShelfCategory.Armor, BuddyShelfCategory.Accessories,
+		BuddyShelfCategory.Ores, BuddyShelfCategory.Critters, BuddyShelfCategory.Furniture, BuddyShelfCategory.Blocks,
+		BuddyShelfCategory.Potions, BuddyShelfCategory.Ammo, BuddyShelfCategory.Dyes, BuddyShelfCategory.Bait,
+		BuddyShelfCategory.Materials, BuddyShelfCategory.Misc
+	};
+
+	public static void Reset()
+	{
+		Shelves = RowCategories.Length;
+		BuilderId = -1;
+	}
+
+	public static void Save(TagCompound tag)
+	{
+		tag["shelves"] = Shelves;
+		tag["freeSide"] = FreeChestSide;
+	}
+
+	public static void Load(TagCompound tag)
+	{
+		if (tag.ContainsKey("shelves"))
+			Shelves = tag.GetInt("shelves");
+		if (tag.ContainsKey("freeSide"))
+			FreeChestSide = tag.GetInt("freeSide");
+	}
+
+	static Point Anchor => BotWorldSystem.Group?.BaseTile ?? new Point(Main.spawnTileX, Main.spawnTileY);
+	static int Side => BotWorldSystem.StorageSide == 0 ? 1 : BotWorldSystem.StorageSide;
+
+	public static int FloorRow => Anchor.Y;
+	public static int InteriorLeft => Side > 0 ? Anchor.X + SideGap : Anchor.X - SideGap - InteriorWidth + 1;
+	public static int InteriorRight => InteriorLeft + InteriorWidth - 1;
+	public static int CeilingRow => FloorRow - ShelfSpacing * Shelves;
+
+	public static int ShelfFloorRow(int shelf) => FloorRow - ShelfSpacing * shelf;
+
+	public static bool Contains(int x, int y) =>
+		x >= InteriorLeft - 1 && x <= InteriorRight + 1 && y >= CeilingRow - 1 && y <= FloorRow + 1;
+
+	public const int SpawnDigGuardRadius = 80;
+
+	// The home around the world spawn is kept intact: buddies do not dig blocks
+	// there on their own. The only exception is the storage base footprint, which
+	// the builder is allowed to excavate and raise.
+	public static bool IsSpawnProtected(int x, int y)
+	{
+		long dx = x - Main.spawnTileX, dy = y - Main.spawnTileY;
+		return dx * dx + dy * dy <= (long)SpawnDigGuardRadius * SpawnDigGuardRadius && !Contains(x, y);
+	}
+
+	public static Rectangle Region => new(InteriorLeft - 1, CeilingRow - 1, InteriorWidth + 2, FloorRow - CeilingRow + 2);
+
+	public static Vector2 Center => new((InteriorLeft + InteriorRight) / 2f * 16f, (CeilingRow + FloorRow) / 2f * 16f);
+
+	public static bool WithinBuildReach(Vector2 from) => Vector2.Distance(from, Center) < 16f * 140f;
+
+	// Every tile the finished base needs, laid out one storey at a time from the
+	// ground up: a buddy standing on the storey below can reach the next storey's
+	// frame, walls, shelf platform, signs and chests without ever climbing far —
+	// so the base rises layer by layer and never needs scaffolding.
+	public static IEnumerable<BuildOp> Operations()
+	{
+		int left = InteriorLeft, right = InteriorRight, floor = FloorRow, ceiling = CeilingRow;
+		// The solid bottom floor.
+		for (int x = left - 1; x <= right + 1; x++)
+			yield return new BuildOp(BuildOpKind.Block, new Point(x, floor), BuddyShelfCategory.Misc);
+		for (int storey = 0; storey < Shelves; storey++)
+		{
+			int below = ShelfFloorRow(storey);      // this storey stands on here
+			int above = ShelfFloorRow(storey + 1);  // ...and is capped here (smaller Y)
+			var category = RowCategories[System.Math.Min(storey, RowCategories.Length - 1)];
+			// Side frame + background wall for this storey's rows.
+			for (int y = above; y <= below - 1; y++)
+			{
+				bool doorway = y >= floor - 3 && y <= floor - 1;
+				if (!doorway)
+				{
+					yield return new BuildOp(BuildOpKind.Block, new Point(left - 1, y), BuddyShelfCategory.Misc);
+					yield return new BuildOp(BuildOpKind.Block, new Point(right + 1, y), BuddyShelfCategory.Misc);
+				}
+				for (int x = left; x <= right; x++)
+					yield return new BuildOp(BuildOpKind.Wall, new Point(x, y), BuddyShelfCategory.Misc);
+			}
+			// The shelf platform that caps this storey (the top storey is capped by
+			// the ceiling blocks below instead), stood on to build the next storey.
+			if (storey < Shelves - 1)
+				for (int x = left; x <= right; x++)
+					yield return new BuildOp(BuildOpKind.Platform, new Point(x, above), BuddyShelfCategory.Misc);
+			// This storey's category signs and chests. They are 2 tiles tall and rest
+			// on the floor below, so their top-left tile is two rows above it.
+			yield return new BuildOp(BuildOpKind.Sign, new Point(left, below - 2), category);
+			yield return new BuildOp(BuildOpKind.Sign, new Point(right - 1, below - 2), category);
+			for (int x = left + 2; x <= right - 3; x += 2)
+				yield return new BuildOp(BuildOpKind.Chest, new Point(x, below - 2), category);
+			// The door sits in the bottom storey's wall gap (3 tiles tall; its top is
+			// three rows above the floor it stands on).
+			if (storey == 0)
+			{
+				yield return new BuildOp(BuildOpKind.Door, new Point(left - 1, floor - 3), BuddyShelfCategory.Misc);
+				yield return new BuildOp(BuildOpKind.Door, new Point(right + 1, floor - 3), BuddyShelfCategory.Misc);
+				foreach (var (side, originX) in new[] { (-1, left - 2), (1, right + 2) })
+					for (int i = 0; i < OutsidePlatforms; i++)
+						yield return new BuildOp(BuildOpKind.Platform, new Point(originX + side * i, floor - 1), BuddyShelfCategory.Misc);
+				// The free chest + sign stand on the outside platforms (at floor-1).
+				int freeOriginX = FreeChestSide > 0 ? right + OutsidePlatforms : left - 1 - OutsidePlatforms;
+				yield return new BuildOp(BuildOpKind.FreeChest, new Point(freeOriginX, floor - 3), BuddyShelfCategory.Misc);
+				yield return new BuildOp(BuildOpKind.FreeSign, new Point(freeOriginX - Side, floor - 3), BuddyShelfCategory.Misc);
+			}
+		}
+		// The solid top cap.
+		for (int x = left - 1; x <= right + 1; x++)
+			yield return new BuildOp(BuildOpKind.Block, new Point(x, ceiling - 1), BuddyShelfCategory.Misc);
+	}
+
+	public static bool IsSatisfied(BuildOp op)
+	{
+		var tile = Main.tile[op.Tile.X, op.Tile.Y];
+		return op.Kind switch
+		{
+			BuildOpKind.Block => tile.HasTile && Main.tileSolid[tile.TileType] && !Main.tileSolidTop[tile.TileType],
+			BuildOpKind.Wall => tile.WallType > WallID.None,
+			BuildOpKind.Platform => tile.HasTile && Main.tileSolidTop[tile.TileType],
+			BuildOpKind.Door => DoorNear(op.Tile),
+			BuildOpKind.Chest or BuildOpKind.FreeChest => ChestNear(op.Tile),
+			BuildOpKind.Sign or BuildOpKind.FreeSign => SignNear(op.Tile),
+			_ => true
+		};
+	}
+
+	static bool DoorNear(Point tile)
+	{
+		for (int y = tile.Y - 1; y <= tile.Y + 1; y++)
+		{
+			for (int x = tile.X - 1; x <= tile.X + 1; x++)
+			{
+				var t = Main.tile[x, y];
+				if (t.HasTile && t.TileType is TileID.ClosedDoor or TileID.OpenDoor)
+					return true;
+			}
+		}
+		return false;
+	}
+
+	static bool ChestNear(Point tile) => FindChest(tile) != null;
+	static bool SignNear(Point tile) => FindSign(tile.X, tile.Y) >= 0;
+
+	public static Chest FindChest(Point tile)
+	{
+		for (int dx = 0; dx <= 1; dx++)
+		{
+			for (int dy = -1; dy <= 0; dy++)
+			{
+				int index = Chest.FindChest(tile.X + dx, tile.Y + dy);
+				if (index >= 0)
+					return Main.chest[index];
+			}
+		}
+		return null;
+	}
+
+	public static int FindSign(int x, int y)
+	{
+		for (int dx = 0; dx <= 1; dx++)
+		{
+			for (int dy = -1; dy <= 0; dy++)
+			{
+				int index = Sign.ReadSign(x + dx, y + dy, true);
+				if (index >= 0)
+					return index;
+			}
+		}
+		return -1;
+	}
+
+	public static BuildOp? NextMissing()
+	{
+		foreach (var op in Operations())
+		{
+			if (!IsSatisfied(op))
+				return op;
+		}
+		return null;
+	}
+
+	public static bool IsComplete() => NextMissing() == null;
+
+	public static BuddyShelfCategory CategoryOfChest(Chest chest)
+	{
+		int shelf = (FloorRow - chest.y) / ShelfSpacing;
+		return shelf >= 0 && shelf < RowCategories.Length ? RowCategories[shelf] : BuddyShelfCategory.Misc;
+	}
+
+	// When every chest is full and there is nothing left to stack, lift the roof
+	// and add another block of shelves (R4's "拆顶加盖5行然后封顶").
+	public static bool NeedsExpansion() => IsComplete() && BaseStorage.FreeSlots(BotWorldSystem.Group) == 0;
+
+	public static void Expand() => Shelves += ExpansionShelves;
+
+	public static string SignText(BuddyShelfCategory category) =>
+		Language.GetTextValue($"Mods.MineBuddies.Storage.{CategoryKey(category)}");
+
+	public static string FreeSignText() => Language.GetTextValue("Mods.MineBuddies.Storage.FreeChestSign");
+
+	static string CategoryKey(BuddyShelfCategory category) => category.ToString();
+
+	// Sort by the fields vanilla already exposes on an item. The categories above
+	// are a superset of the user's examples; adjust freely as new fields matter.
+	public static BuddyShelfCategory Classify(Item item)
+	{
+		if (item.dye > 0 || item.hairDye > 0)
+			return BuddyShelfCategory.Dyes;
+		if (item.bait > 0)
+			return BuddyShelfCategory.Bait;
+		if (item.accessory)
+			return BuddyShelfCategory.Accessories;
+		if (item.pick > 0 || item.axe > 0 || item.hammer > 0 || item.fishingPole > 0 || item.tileWand > 0)
+			return BuddyShelfCategory.Tools;
+		if (item.headSlot >= 0 || item.bodySlot >= 0 || item.legSlot >= 0)
+			return BuddyShelfCategory.Armor;
+		if (item.ammo > AmmoID.None && item.damage > 0)
+			return BuddyShelfCategory.Ammo;
+		if (item.damage > 0 && item.useStyle != ItemUseStyleID.None)
+			return BuddyShelfCategory.Weapons;
+		if (item.createTile == TileID.MetalBars || (item.createTile >= 0 && (TileID.Sets.Ore[item.createTile] || item.createTile == TileID.ExposedGems)))
+			return BuddyShelfCategory.Ores;
+		if (item.makeNPC > 0 || (item.createTile >= 0 && (TileID.Sets.TreeSapling[item.createTile] || Main.tileCut[item.createTile])))
+			return BuddyShelfCategory.Critters;
+		if (item.createTile >= 0 && (TileID.Sets.RoomNeeds.CountsAsDoor.Contains(item.createTile) || TileID.Sets.RoomNeeds.CountsAsChair.Contains(item.createTile)
+			|| TileID.Sets.RoomNeeds.CountsAsTorch.Contains(item.createTile) || item.paint > 0 || Main.tileFrameImportant[item.createTile]))
+			return BuddyShelfCategory.Furniture;
+		if (item.createTile >= 0 && Main.tileSolid[item.createTile] && !Main.tileSolidTop[item.createTile])
+			return BuddyShelfCategory.Blocks;
+		if (item.potion || item.healLife > 0 || item.healMana > 0 || item.buffType > 0)
+			return BuddyShelfCategory.Potions;
+		if (item.material)
+			return BuddyShelfCategory.Materials;
+		return BuddyShelfCategory.Misc;
+	}
+}

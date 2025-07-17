@@ -1,0 +1,8 @@
+Your artificially unintelligent buddies who play alongside you.
+
+To enable them, enter a world and adjust the number of buddies in the mod configuration: Settings → Mod Configuration → Mine Buddies.
+
+Your buddies will follow you, fight enemies, and mine resources without stealing your loot.
+
+When you're near the world's original spawn point, your buddies will build a large shared storage base. If you placed crafting stations around the spawn point, they can also upgrade their own equipment.
+

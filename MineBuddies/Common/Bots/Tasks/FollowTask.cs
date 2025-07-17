@@ -1,0 +1,172 @@
+using System;
+using MineBuddies.Common.Building;
+using MineBuddies.Common.World;
+using Microsoft.Xna.Framework;
+using Terraria;
+
+namespace MineBuddies.Common.Bots.Tasks;
+
+// The baseline behaviour: loosely trail the player this buddy follows. There is a
+// slack band so buddies do not mirror every step — a buddy only sets off once it
+// has drifted well past its (randomly assigned) follow distance, then closes back
+// in and holds, ignoring small moves until it drifts out again. Combat, pickups
+// and mining still outscore this.
+public sealed class FollowTask : BotTask
+{
+	public FollowTask(Bot bot) : base(bot)
+	{
+	}
+
+	public override string NameKey => "Follow";
+
+	const float CatchUpScore = 30f;
+	// Once a buddy has drifted well past its follow distance, catching up outranks
+	// mining and critter-catching, so nobody gets left behind underground.
+	const float MaxFollowScore = 100f;
+	const float EscalateTiles = 25f;
+	const float SlackTiles = 8f;
+	// When the player is holding something placeable they are probably building;
+	// buddies give the site a wide berth so they do not stand in the way.
+	const float BuildBackoffTiles = 20f;
+
+	// When a buddy has fallen this far behind and nobody can see it, it is quietly
+	// warped onto an also-unseen spot near the player instead of trudging back.
+	const float FarWarpTiles = 160f;
+	const float WarpMarginPx = 32f;
+	const int WarpStepTiles = 8;
+	const int WarpVerticalSearchTiles = 40;
+	const int WarpCooldownTicks = 180;
+	const int WarpCandidates = 4;
+
+	bool catchingUp;
+	uint lastWarpAt;
+
+	Player Owner => Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers && Main.player[Bot.FollowPlayer] is { active: true, dead: false } player ? player : null;
+
+	static bool IsBuildingItem(Item item) => item is { IsAir: false } && (item.createTile >= 0 || item.createWall > 0) && item.pick <= 0 && item.axe <= 0 && item.hammer <= 0;
+
+	float KeepDistance(Player owner) => Bot.FollowDistanceTiles + (IsBuildingItem(owner.HeldItem) ? BuildBackoffTiles : 0f);
+
+	public override float Evaluate()
+	{
+		var owner = Owner;
+		if (owner == null || Bot.Npc == null || Bot.Id == StorageBase.BuilderId)
+		{
+			// The storage-base builder stays at the site; it must not be yanked back
+			// to the player mid-build (which stalled clearing to a tile at a time).
+			catchingUp = false;
+			return 0f;
+		}
+		MatchTeam(owner);
+		float keep = KeepDistance(owner);
+		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
+		if (!catchingUp && gap > keep + SlackTiles)
+			catchingUp = true;
+		if (!catchingUp)
+			return 0f;
+		float reach = MathHelper.Clamp((gap - keep) / EscalateTiles, 0f, 1f);
+		return MathHelper.Lerp(CatchUpScore, MaxFollowScore, reach);
+	}
+
+	void MatchTeam(Player owner)
+	{
+		Bot.Avatar.team = owner.team;
+	}
+
+	public override void Tick()
+	{
+		var owner = Owner;
+		if (owner == null)
+		{
+			Bot.Motor.Stop();
+			IsFinished = true;
+			return;
+		}
+		float keep = KeepDistance(owner);
+		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
+		Detail = $"following {owner.name} at {gap:0}t";
+		if (gap <= keep)
+		{
+			catchingUp = false;
+			Bot.Motor.Stop();
+			IsFinished = true;
+			return;
+		}
+		// Very far behind and out of sight of everyone: skip the long trek and warp
+		// onto a reachable, also-unseen spot beside the player.
+		if (gap > FarWarpTiles && TryHiddenWarp(owner))
+			return;
+		// Path to the player themselves (always reachable — they walked there),
+		// stopping at the follow distance. Targeting a fixed offset point instead
+		// often lands inside a wall underground, which made buddies dig needlessly.
+		Bot.Motor.MoveTo(owner.Center, keep * 16f);
+		// Last resort (case 1): no walk/rope/platform route to the player — tunnel.
+		if (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
+			Bot.Motor.TunnelTo(owner.Center, keep * 16f);
+	}
+
+	// Silent catch-up: no sound, no message. Only fires while the buddy is off every
+	// screen, and only onto a spot that is also off every screen, so nobody sees it
+	// appear or disappear.
+	bool TryHiddenWarp(Player owner)
+	{
+		var body = Bot.Npc;
+		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
+			return false;
+		if (FindHiddenSpotBeside(owner, body) is not Vector2 feet)
+			return false;
+		body.position = new Vector2(feet.X - body.width / 2f, feet.Y - body.height);
+		body.velocity = Vector2.Zero;
+		body.netUpdate = true;
+		Bot.Vitals.Teleported(body);
+		lastWarpAt = Main.GameUpdateCount;
+		BotDiagnostics.Log(Bot, $"warped unseen to {Bot.CenterTile} to catch up to {owner.name}");
+		return true;
+	}
+
+	// A standing spot just past the player's view box, on the buddy's side so it keeps
+	// approaching, at roughly the player's depth. Returns the feet (bottom-centre) in
+	// world coordinates, or null if nothing clear and hidden was found.
+	static Vector2? FindHiddenSpotBeside(Player owner, NPC body)
+	{
+		int side = body.Center.X <= owner.Center.X ? -1 : 1;
+		int aroundY = (int)((owner.position.Y + owner.height) / 16f);
+		int bodyRows = (int)Math.Ceiling(body.height / 16f);
+		for (int candidate = 0; candidate < WarpCandidates; candidate++)
+		{
+			float offset = PlayerView.HalfWidthPx + WarpMarginPx + candidate * WarpStepTiles * 16f;
+			int x = (int)((owner.Center.X + side * offset) / 16f);
+			if (FindGroundColumn(x, aroundY, bodyRows) is not int feetY)
+				continue;
+			var feet = new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f);
+			if (!PlayerView.AnyoneSees(feet - new Vector2(0f, body.height / 2f)))
+				return feet;
+		}
+		return null;
+	}
+
+	static int? FindGroundColumn(int x, int aroundY, int bodyRows)
+	{
+		for (int dy = 0; dy <= WarpVerticalSearchTiles; dy++)
+		{
+			foreach (int y in dy == 0 ? new[] { aroundY } : new[] { aroundY + dy, aroundY - dy })
+			{
+				if (StandingSpot(x, y, bodyRows))
+					return y;
+			}
+		}
+		return null;
+	}
+
+	static bool StandingSpot(int x, int feetY, int bodyRows)
+	{
+		if (!WorldGen.InWorld(x, feetY - bodyRows, 5) || !TileQuery.CanStandOn(x, feetY + 1) || TileQuery.TouchesLava(x, feetY))
+			return false;
+		for (int row = 0; row < bodyRows; row++)
+		{
+			if (TileQuery.IsSolid(x, feetY - row))
+				return false;
+		}
+		return true;
+	}
+}

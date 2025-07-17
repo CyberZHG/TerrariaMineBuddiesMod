@@ -1,0 +1,67 @@
+Factions.Name0: 伙伴
+UI.BotDied: "{0} 被击败了。"
+
+Storage: {
+	Weapons: 武器
+	Tools: 工具
+	Armor: 装备
+	Accessories: 饰品
+	Ores: 矿石和锭
+	Critters: 小动物和植物
+	Furniture: 家具和挂画
+	Blocks: 砖块
+	Potions: 药水
+	Ammo: 弹药
+	Dyes: 染料
+	Bait: 鱼饵
+	Materials: 材料
+	Misc: 杂项
+	FreeChestSign: 玩家把物品放到这个箱子里说明伙伴可以随意取用。
+}
+
+Configs: {
+	BuddyConfig: {
+		DisplayName: Mine Buddies
+
+		BuddiesPerPlayer: {
+			Label: 每位玩家的伙伴数
+			Tooltip: 每位玩家身边跟随多少伙伴。跟随该玩家存档, 可带到其它地图。0 表示关闭。
+		}
+
+		BuddiesOnMap: {
+			Label: 本地图的伙伴数
+			Tooltip: 属于本世界的伙伴数量, 会分配给在场玩家。跟随地图存档。0 表示关闭。
+		}
+
+		Renames: {
+			Label: 给伙伴改名
+			Tooltip: 填写一个现有伙伴名字和新名字即可改名。
+		}
+
+		ShowBuddyNames: {
+			Label: 显示伙伴名字
+			Tooltip: 在伙伴头顶显示名字。
+		}
+
+		DebugLogging: {
+			// Label: Debug Logging
+			// Tooltip: ""
+		}
+	}
+
+	BuddyRename: {
+		Tooltip: ""
+
+		CurrentName: {
+			Label: 现有名字
+			Tooltip: ""
+		}
+
+		NewName: {
+			Label: 新名字
+			Tooltip: ""
+		}
+	}
+}
+
+// NPCs.BotNPC.DisplayName: Bot N P C

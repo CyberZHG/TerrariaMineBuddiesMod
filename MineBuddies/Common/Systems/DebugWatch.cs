@@ -1,0 +1,95 @@
+using System.Collections.Generic;
+using System.Linq;
+using MineBuddies.Common.Bots;
+using MineBuddies.Common.Building;
+using MineBuddies.Common.World;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ModLoader;
+
+namespace MineBuddies.Common.Systems;
+
+// Headless diagnostic for the "a buddy knocks a door down" bug and storage-base
+// progress. Enabled with AUTOTERRA_SCENARIO=debug on a dedicated server. It watches
+// every known door tile each tick (cheap) and, the moment one stops being a door,
+// logs which buddies were next to it and what they were doing, then prints a periodic
+// storage build summary. No gameplay changes.
+public sealed class DebugWatch : ModSystem
+{
+	static bool Active => HeadlessTestMode.Scenario == "debug";
+
+	const int RescanInterval = 60;
+	const int WatchHalfWidth = 130;
+	const int WatchHalfHeight = 90;
+	const float NearDoorTiles = 25f;
+	const int ProgressInterval = 300;
+
+	readonly HashSet<Point> doors = new();
+	int tick;
+	int lastSatisfied = -1;
+
+	public override void OnWorldLoad() { doors.Clear(); tick = 0; lastSatisfied = -1; }
+
+	public override void PostUpdateWorld()
+	{
+		if (!Active || !BotWorldSystem.IsRunning)
+			return;
+		CheckKnownDoors();
+		if (tick % RescanInterval == 0)
+			Reseed();
+		if (tick % ProgressInterval == 0)
+			ReportStorage();
+		tick++;
+	}
+
+	void CheckKnownDoors()
+	{
+		foreach (var cell in doors.ToList())
+		{
+			if (TileQuery.IsDoor(cell.X, cell.Y))
+				continue;
+			doors.Remove(cell);
+			LogDoorLost(cell);
+		}
+	}
+
+	void LogDoorLost(Point cell)
+	{
+		int tileType = TileQuery.TypeAt(cell);
+		string became = tileType < 0 ? "air" : $"tile {tileType}";
+		var nearby = BotWorldSystem.Bots
+			.Where(bot => bot.IsAlive && bot.Npc != null && Vector2.Distance(bot.Center, cell.ToWorldCoordinates()) <= NearDoorTiles * 16f)
+			.OrderBy(bot => Vector2.Distance(bot.Center, cell.ToWorldCoordinates()))
+			.Select(bot => $"{bot.Name}[task={bot.Brain.Current?.NameKey}:{bot.Brain.Current?.Detail}; goal={bot.Brain.GoalName}; at={bot.CenterTile}; digTarget={bot.Motor.TileToDig?.ToString() ?? "-"}; motor={bot.Motor.Describe()}]")
+			.ToList();
+		BotDiagnostics.LogWorld($"DOOR LOST at {cell} (now {became}); {nearby.Count} buddy(s) within {NearDoorTiles}t: {(nearby.Count == 0 ? "NONE nearby" : string.Join(" | ", nearby))}{World.TerrainDump.Around(cell, 16, 8)}");
+	}
+
+	void Reseed()
+	{
+		var center = StorageBase.Center.ToTileCoordinates();
+		int sx = Main.spawnTileX, sy = Main.spawnTileY;
+		AddDoorsIn(sx - WatchHalfWidth, sy - WatchHalfHeight, sx + WatchHalfWidth, sy + WatchHalfHeight);
+		AddDoorsIn(center.X - WatchHalfWidth, center.Y - WatchHalfHeight, center.X + WatchHalfWidth, center.Y + WatchHalfHeight);
+	}
+
+	void AddDoorsIn(int left, int top, int right, int bottom)
+	{
+		for (int x = left; x <= right; x++)
+			for (int y = top; y <= bottom; y++)
+				if (TileQuery.IsDoor(x, y))
+					doors.Add(new Point(x, y));
+	}
+
+	void ReportStorage()
+	{
+		var ops = StorageBase.Operations().ToList();
+		int satisfied = ops.Count(StorageBase.IsSatisfied);
+		var next = StorageBase.NextMissing();
+		if (satisfied == lastSatisfied && !StorageBase.IsComplete())
+			return;
+		lastSatisfied = satisfied;
+		string nextText = next is { } op ? $"{op.Kind} at {op.Tile}" : "none";
+		BotDiagnostics.LogWorld($"STORAGE base: {satisfied}/{ops.Count} ops done, complete={StorageBase.IsComplete()}, shelves={StorageBase.Shelves}, builder={StorageBase.BuilderId}, next missing={nextText}, tracking {doors.Count} door tiles");
+	}
+}

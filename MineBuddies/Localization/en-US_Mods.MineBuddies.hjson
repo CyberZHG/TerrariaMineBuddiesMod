@@ -1,0 +1,67 @@
+Factions.Name0: Buddies
+UI.BotDied: "{0} was defeated."
+
+Storage: {
+	Weapons: Weapons
+	Tools: Tools
+	Armor: Armor & Equipment
+	Accessories: Accessories
+	Ores: Ores & Bars
+	Critters: Critters & Plants
+	Furniture: Furniture & Paintings
+	Blocks: Blocks
+	Potions: Potions
+	Ammo: Ammo
+	Dyes: Dyes
+	Bait: Bait
+	Materials: Materials
+	Misc: Misc
+	FreeChestSign: Drop items in this chest and the buddies may freely use them.
+}
+
+Configs: {
+	BuddyConfig: {
+		DisplayName: Mine Buddies
+
+		BuddiesPerPlayer: {
+			Label: Buddies per player
+			Tooltip: How many buddies follow each player. Saved with that player and travel between worlds. 0 disables.
+		}
+
+		BuddiesOnMap: {
+			Label: Buddies on this map
+			Tooltip: How many buddies belong to this world and are shared out among the players. 0 disables.
+		}
+
+		Renames: {
+			Label: Rename buddies
+			Tooltip: Give a current buddy name and a new name to rename it.
+		}
+
+		ShowBuddyNames: {
+			Label: Show buddy names
+			Tooltip: Draw each buddy's name above its head.
+		}
+
+		DebugLogging: {
+			Label: Debug Logging
+			Tooltip: ""
+		}
+	}
+
+	BuddyRename: {
+		Tooltip: ""
+
+		CurrentName: {
+			Label: Current name
+			Tooltip: ""
+		}
+
+		NewName: {
+			Label: New name
+			Tooltip: ""
+		}
+	}
+}
+
+NPCs.BotNPC.DisplayName: Bot N P C
