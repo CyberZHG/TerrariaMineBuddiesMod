@@ -166,11 +166,11 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 
 	public override PlanStep Plan(Bot bot) => Upgrade(bot) ?? PlanStep.Idle;
 
+	// Self-upgrade priority: pickaxe first, then the bot's weapon, then armour. The
+	// upgrade search walks the kinds in this order and takes the first that improves,
+	// so a better pickaxe (and then a better weapon) is pursued before armour.
 	public static IEnumerable<GearKind> KindsFor(Bot bot)
 	{
-		yield return GearKind.Head;
-		yield return GearKind.Body;
-		yield return GearKind.Legs;
 		yield return GearKind.Pickaxe;
 		switch (bot.Personality.Style)
 		{
@@ -178,9 +178,15 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 			case CombatStyle.Ranged: yield return GearKind.RangedWeapon; break;
 			case CombatStyle.Magic: yield return GearKind.MagicWeapon; break;
 		}
+		yield return GearKind.Head;
+		yield return GearKind.Body;
+		yield return GearKind.Legs;
 	}
 
-	public static bool Improves(Bot bot, Item item) => KindsFor(bot).Any(kind => Equipment.PowerOf(item, kind) > Equipment.BestPower(bot.Avatar, kind));
+	public static bool Improves(Bot bot, Item item) => KindsFor(bot).Any(kind => ImprovesKind(bot, item, kind));
+
+	static bool ImprovesKind(Bot bot, Item item, GearKind kind) =>
+		Equipment.PowerOf(item, kind) > Equipment.BestPower(bot.Avatar, kind);
 
 	public static List<Terraria.Recipe> GearRecipes() => gearRecipes ??= Terraria.Main.recipe.Take(Terraria.Recipe.numRecipes)
 		.Where(recipe => recipe.createItem.headSlot >= 0 || recipe.createItem.bodySlot >= 0 || recipe.createItem.legSlot >= 0 || recipe.createItem.pick > 0 || recipe.createItem.damage > 0)
@@ -190,28 +196,28 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 	{
 		if (!Shops.WithinShoppingTrip(bot, bot.Faction.BaseCenter))
 			return null;
-		foreach (var chest in BaseStorage.Chests(bot.Faction))
-		{
-			foreach (var item in chest.item)
-			{
-				if (item != null && !item.IsAir && Improves(bot, item))
-					return new WithdrawStep(item.type, 1);
-			}
-		}
+		// Walk kinds in priority order (pickaxe, weapon, armour), taking the first stored
+		// item that improves the current kind before moving on to lower-priority kinds.
+		foreach (var kind in KindsFor(bot))
+			foreach (var chest in BaseStorage.Chests(bot.Faction))
+				foreach (var item in chest.item)
+					if (item != null && !item.IsAir && ImprovesKind(bot, item, kind))
+						return new WithdrawStep(item.type, 1);
 		return null;
 	}
 
 	public static PlanStep CraftedUpgrade(Bot bot)
 	{
-		foreach (var recipe in GearRecipes())
-		{
-			// R14: never craft with wood, so wood "upgrades" (e.g. the Wooden Sword)
-			// are not planned — chasing them sent buddies stalling at the work bench.
-			if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)))
-				continue;
-			if (Crafting.HasIngredients(bot.Avatar, recipe) && Improves(bot, recipe.createItem))
-				return new CraftStep(recipe);
-		}
+		foreach (var kind in KindsFor(bot))
+			foreach (var recipe in GearRecipes())
+			{
+				// R14: never craft with wood, so wood "upgrades" (e.g. the Wooden Sword)
+				// are not planned — chasing them sent buddies stalling at the work bench.
+				if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)))
+					continue;
+				if (ImprovesKind(bot, recipe.createItem, kind) && Crafting.HasIngredients(bot.Avatar, recipe))
+					return new CraftStep(recipe);
+			}
 		return null;
 	}
 

@@ -7,7 +7,9 @@ namespace MineBuddies;
 public enum BuddyMessage : byte
 {
 	Appearance,
-	Pose
+	Pose,
+	InspectRequest,
+	InspectReply
 }
 
 public sealed class MineBuddies : Mod
@@ -22,6 +24,12 @@ public sealed class MineBuddies : Mod
 				break;
 			case BuddyMessage.Pose:
 				BuddyNet.ReceivePose(reader);
+				break;
+			case BuddyMessage.InspectRequest:
+				Common.Bots.BuddyInspector.ReceiveRequest(reader, whoAmI);
+				break;
+			case BuddyMessage.InspectReply:
+				Common.Bots.BuddyInspector.ReceiveReply(reader);
 				break;
 		}
 	}

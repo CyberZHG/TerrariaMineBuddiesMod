@@ -93,6 +93,8 @@ public sealed class BotWorldSystem : ModSystem
 		HouseInspector.Reset();
 		BaseStorage.Reset();
 		StorageBase.Reset();
+		global::MineBuddies.Common.Bots.GearWatch.Reset();
+		global::MineBuddies.Common.Bots.BuddyInspector.Reset();
 		ItemReservations.Clear();
 		ResourceSources.Reset();
 		World.TempleDoor.Reset();

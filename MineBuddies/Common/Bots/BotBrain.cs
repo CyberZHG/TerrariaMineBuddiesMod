@@ -188,6 +188,7 @@ public sealed class BotBrain
 			Equipment.EquipMiscGear(bot.Avatar, PlannedItemTypes);
 			DyeTaste.Wear(bot);
 			Kit.ArrangeHotbar(bot);
+			GearWatch.Review(bot);
 		}
 		using (Probes.Measure("Upkeep"))
 		{

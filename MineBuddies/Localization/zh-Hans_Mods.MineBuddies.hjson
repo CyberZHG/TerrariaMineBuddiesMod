@@ -1,6 +1,27 @@
 Factions.Name0: 伙伴
 UI.BotDied: "{0} 被击败了。"
 
+Upgrade: {
+	Line: "{0} 升级了{1}：{2} → {3}"
+	None: （无）
+	Pickaxe: 镐
+	Weapon: 武器
+	Axe: 斧
+	Hammer: 锤
+	Helmet: 头盔
+	Chestplate: 胸甲
+	Leggings: 护腿
+	Hook: 钩爪
+	Accessory: 饰品
+}
+
+Inspect: {
+	Title: "{0}的背包"
+	Loading: 正在获取装备……
+	Gear: 装备与饰品
+	Equipment: 栏位装备
+}
+
 Storage: {
 	Weapons: 武器
 	Tools: 工具
