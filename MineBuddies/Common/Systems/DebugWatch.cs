@@ -115,6 +115,6 @@ public sealed class DebugWatch : ModSystem
 			return;
 		lastSatisfied = satisfied;
 		string nextText = next is { } op ? $"{op.Kind} at {op.Tile}" : "none";
-		BotDiagnostics.LogWorld($"STORAGE base: {satisfied}/{ops.Count} ops done, complete={StorageBase.IsComplete()}, shelves={StorageBase.Shelves}, builder={StorageBase.BuilderId}, next missing={nextText}, tracking {doors.Count} door tiles");
+		BotDiagnostics.LogWorld($"STORAGE base: {satisfied}/{ops.Count} ops done, complete={StorageBase.IsComplete()}, shelves={StorageBase.Shelves}, builders=[{string.Join(",", StorageBase.Builders)}], next missing={nextText}, tracking {doors.Count} door tiles");
 	}
 }

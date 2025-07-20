@@ -50,7 +50,7 @@ public sealed class FollowTask : BotTask
 	public override float Evaluate()
 	{
 		var owner = Owner;
-		if (owner == null || Bot.Npc == null || Bot.Id == StorageBase.BuilderId)
+		if (owner == null || Bot.Npc == null || StorageBase.IsBuilder(Bot.Id))
 		{
 			// The storage-base builder stays at the site; it must not be yanked back
 			// to the player mid-build (which stalled clearing to a tile at a time).

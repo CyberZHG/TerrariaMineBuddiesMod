@@ -29,7 +29,31 @@ public static class BaseStorage
 
 	static readonly Dictionary<int, (uint tick, List<int> indices)> chestCache = new();
 
-	public static void Reset() => chestCache.Clear();
+	// A per-faction snapshot of what the base holds (item type -> total stack), rebuilt
+	// at most once per CacheTicks. Walking every chest's item array is the costly part
+	// of a storage query, and many buddies ask "is a better X in the base?" every time
+	// they re-plan — so they share one scan instead of each redoing it. Invalidated the
+	// moment a deposit or withdrawal changes the contents.
+	static readonly Dictionary<int, (uint tick, Dictionary<int, int> counts)> contentCache = new();
+
+	public static void Reset()
+	{
+		chestCache.Clear();
+		contentCache.Clear();
+	}
+
+	static Dictionary<int, int> Contents(Faction faction)
+	{
+		if (contentCache.TryGetValue(faction.Id, out var cached) && Main.GameUpdateCount - cached.tick < CacheTicks)
+			return cached.counts;
+		var counts = new Dictionary<int, int>();
+		foreach (var chest in Chests(faction))
+			foreach (var item in chest.item)
+				if (item != null && !item.IsAir)
+					counts[item.type] = counts.GetValueOrDefault(item.type) + item.stack;
+		contentCache[faction.Id] = (Main.GameUpdateCount, counts);
+		return counts;
+	}
 
 	public static IReadOnlyList<int> ChestIndices(Faction faction)
 	{
@@ -58,8 +82,7 @@ public static class BaseStorage
 
 	public static IEnumerable<Chest> Chests(Faction faction) => ChestIndices(faction).Select(index => Main.chest[index]);
 
-	public static int Count(Faction faction, int itemType) =>
-		Chests(faction).SelectMany(chest => chest.item).Where(item => item != null && item.type == itemType).Sum(item => item.stack);
+	public static int Count(Faction faction, int itemType) => Contents(faction).GetValueOrDefault(itemType);
 
 	public static bool HasRoom(Faction faction) => Chests(faction).Any(chest => chest.item.Any(item => item == null || item.IsAir));
 
@@ -81,6 +104,7 @@ public static class BaseStorage
 
 	public static Item Deposit(Chest chest, Item incoming)
 	{
+		contentCache.Clear();
 		foreach (var held in chest.item.Where(held => held != null && !held.IsAir && held.type == incoming.type && held.stack < held.maxStack))
 		{
 			if (!ItemLoader.CanStack(held, incoming))
@@ -103,6 +127,7 @@ public static class BaseStorage
 
 	public static int Withdraw(Player avatar, Chest chest, int itemType, int amount)
 	{
+		contentCache.Clear();
 		int taken = 0;
 		for (int slot = 0; slot < chest.item.Length && taken < amount; slot++)
 		{

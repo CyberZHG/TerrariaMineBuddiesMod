@@ -9,10 +9,13 @@ using Terraria.ID;
 
 namespace MineBuddies.Common.Bots.Tasks;
 
-// Builds and expands the shared storage base. Only one buddy builds at a time
-// (StorageBase.BuilderId), it only starts once a player is near spawn with a work
-// bench available and at least six buddies on hand (R4/R6), and it mines stone
-// when it runs out (R6). The pieces are laid one at a time with the buddy's hands.
+// Builds and expands the shared storage base. When the player is at home (near the
+// world spawn or the base), every free buddy may join the crew — each claims a
+// different piece (StorageBase claims) so they build in parallel without colliding.
+// While the player is away it falls back to a single builder, and only once there
+// are enough buddies (>= 6) that the rest still escort the player. A furnace and work
+// bench must be within reach; the crew mines stone when it runs out. The pieces are
+// laid one at a time with the buddy's hands.
 public sealed class StorageBuildTask : BotTask
 {
 	public StorageBuildTask(Bot bot) : base(bot)
@@ -57,7 +60,6 @@ public sealed class StorageBuildTask : BotTask
 		stationCache[tileType] = (found, Main.GameUpdateCount);
 		return found;
 	}
-	const int SpawnReachTiles = 90;
 	const int StoneReserve = 80;
 
 	public override float Evaluate()
@@ -70,15 +72,37 @@ public sealed class StorageBuildTask : BotTask
 			return Blocked($"no furnace within {StationScanRadius} tiles of world spawn — gray brick needs one");
 		if (FindStation(TileID.WorkBenches) == null)
 			return Blocked($"no work bench within {StationScanRadius} tiles of world spawn — gray brick walls need one");
-		bool started = AnyStructurePlaced();
-		// With the player near spawn, dispatch a builder no matter how few buddies
-		// there are; while the player is away, only spare one once there are enough
-		// (>= 6) that the rest still escort the player.
-		if (!started && !PlayerNearSpawn() && FollowersOfMyPlayer() < MinBuddiesToDispatch)
-			return Blocked($"player away from spawn and only {FollowersOfMyPlayer()} buddies (need {MinBuddiesToDispatch} to spare a builder)");
-		if (StorageBase.BuilderId >= 0 && StorageBase.BuilderId != Bot.Id && BotWorldSystem.FindBot(StorageBase.BuilderId) is { IsAlive: true })
+		// When the player is at home (near spawn or the base), every free buddy may
+		// join the build crew — they claim different pieces so they never collide.
+		// While the player is away, keep it to a single builder, and only spare one
+		// once there are enough buddies (>= 6) that the rest still escort the player.
+		if (!StorageBase.PlayerAtHome())
+		{
+			if (!AnyStructurePlaced() && FollowersOfMyPlayer() < MinBuddiesToDispatch)
+				return Blocked($"player away from home and only {FollowersOfMyPlayer()} buddies (need {MinBuddiesToDispatch} to spare a builder)");
+			if (StorageBase.Builders.Any(id => id != Bot.Id && BotWorldSystem.FindBot(id) is { IsAlive: true }))
+				return 0f;
+		}
+		// Only dispatch a builder if there is still a piece this bot could claim — this
+		// caps the crew at the amount of available work (idle bots do other things).
+		if (!HasClaimableWork())
 			return 0f;
 		return Score;
+	}
+
+	// A piece still open to this bot: unbuilt, not given up, not claimed by another
+	// builder, and either craftable from stone or already in hand (so doors the player
+	// must supply, and spots we've abandoned, don't keep a builder on the roster).
+	bool HasClaimableWork()
+	{
+		foreach (var op in StorageBase.Operations())
+		{
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
+				continue;
+			if (BotCanCraft(op.Kind) || HasMaterialFor(op.Kind))
+				return true;
+		}
+		return false;
 	}
 
 	static string lastBlockReason;
@@ -95,17 +119,36 @@ public sealed class StorageBuildTask : BotTask
 		return 0f;
 	}
 
+	Point? heldClaim;
+
 	public override void Start()
 	{
 		base.Start();
-		StorageBase.BuilderId = Bot.Id;
+		StorageBase.JoinBuild(Bot.Id);
 	}
 
 	public override void Stop()
 	{
-		if (StorageBase.BuilderId == Bot.Id)
-			StorageBase.BuilderId = -1;
+		heldClaim = null;
+		StorageBase.LeaveBuild(Bot.Id);
 		base.Stop();
+	}
+
+	// Hold a claim on exactly the piece this bot is working, releasing any earlier one,
+	// so peers skip it; dropped when the bot is off fetching material instead.
+	void HoldClaim(Point tile)
+	{
+		if (heldClaim is { } prev && prev != tile)
+			StorageBase.ReleaseOp(prev, Bot.Id);
+		StorageBase.ClaimOp(tile, Bot.Id);
+		heldClaim = tile;
+	}
+
+	void DropClaim()
+	{
+		if (heldClaim is { } tile)
+			StorageBase.ReleaseOp(tile, Bot.Id);
+		heldClaim = null;
 	}
 
 	public override void Tick()
@@ -115,7 +158,7 @@ public sealed class StorageBuildTask : BotTask
 		// on what it has placed, so it never needs — and never leaves — scaffolding.
 		Bot.Motor.DiggingAllowed = true;
 		Bot.Motor.ExemptFromSpawnGuard = true;
-		StorageBase.BuilderId = Bot.Id;
+		StorageBase.JoinBuild(Bot.Id);
 		if (StorageBase.NeedsExpansion())
 			StorageBase.Expand();
 		var op = FirstBuildable();
@@ -127,6 +170,12 @@ public sealed class StorageBuildTask : BotTask
 		// its material instead (GatherStone makes brick/wall/platform).
 		if (op != null && ShellMaterialShort())
 			op = null;
+		// Claim the exact piece we will lay so other builders skip it; let it go while
+		// we are off fetching material instead.
+		if (op is { } claimed)
+			HoldClaim(claimed.Tile);
+		else
+			DropClaim();
 		if (BotDiagnostics.Enabled && Main.GameUpdateCount - lastTraceAt > 120)
 		{
 			lastTraceAt = Main.GameUpdateCount;
@@ -154,7 +203,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (!StorageBase.IsSatisfied(op) && HasMaterialFor(op.Kind) && !GivenUp(op))
+			if (!StorageBase.IsSatisfied(op) && HasMaterialFor(op.Kind) && !GivenUp(op) && !StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				return op;
 		}
 		return null;
@@ -173,7 +222,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (StorageBase.IsSatisfied(op) || GivenUp(op))
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				continue;
 			if (!BotCanCraft(op.Kind))
 				continue; // furniture: fill it opportunistically, don't let it gate the shell
@@ -430,7 +479,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (StorageBase.IsSatisfied(op) || GivenUp(op) || !BotCanCraft(op.Kind))
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || !BotCanCraft(op.Kind) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				continue;
 			return op.Kind;
 		}
@@ -484,12 +533,6 @@ public sealed class StorageBuildTask : BotTask
 				return Crafting.TryCraft(Avatar, recipe);
 		}
 		return false;
-	}
-
-	bool PlayerNearSpawn()
-	{
-		var spawn = new Vector2(Main.spawnTileX * 16f, Main.spawnTileY * 16f);
-		return Main.player.Any(player => player.active && Vector2.Distance(player.Center, spawn) < SpawnReachTiles * 16f);
 	}
 
 	bool AnyStructurePlaced()

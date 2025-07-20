@@ -57,7 +57,39 @@ public static class StorageBase
 
 	public static int Shelves;
 	public static int FreeChestSide = 1;
-	public static int BuilderId = -1;
+
+	// Build crew. When the player is at home, every free buddy may join building, so
+	// the base is built by several at once. Each builder claims the op (tile) it is
+	// about to lay so no two fight over the same piece; a claim must be refreshed each
+	// tick it is held, and goes stale on its own if the builder wanders off or dies.
+	static readonly HashSet<int> builders = new();
+	static readonly Dictionary<Point, (int bot, uint at)> claims = new();
+	const uint ClaimStaleTicks = 150;
+
+	public static System.Collections.Generic.IReadOnlyCollection<int> Builders => builders;
+	public static bool IsBuilder(int botId) => builders.Contains(botId);
+	public static void JoinBuild(int botId) => builders.Add(botId);
+
+	public static void ClaimOp(Point tile, int botId) => claims[tile] = (botId, Main.GameUpdateCount);
+
+	public static void ReleaseOp(Point tile, int botId)
+	{
+		if (claims.TryGetValue(tile, out var c) && c.bot == botId)
+			claims.Remove(tile);
+	}
+
+	public static bool ClaimedByOther(Point tile, int botId) =>
+		claims.TryGetValue(tile, out var c) && c.bot != botId
+		&& Main.GameUpdateCount - c.at <= ClaimStaleTicks
+		&& BotWorldSystem.FindBot(c.bot) is { IsAlive: true };
+
+	// Drop everything a buddy was holding when it stops building (or dies/leaves).
+	public static void LeaveBuild(int botId)
+	{
+		builders.Remove(botId);
+		foreach (var tile in claims.Where(kv => kv.Value.bot == botId).Select(kv => kv.Key).ToList())
+			claims.Remove(tile);
+	}
 
 	public static readonly BuddyShelfCategory[] RowCategories =
 	{
@@ -70,7 +102,21 @@ public static class StorageBase
 	public static void Reset()
 	{
 		Shelves = RowCategories.Length;
-		BuilderId = -1;
+		builders.Clear();
+		claims.Clear();
+	}
+
+	// Add a `near-player` gate the build task shares: real players (not avatars) at
+	// home, i.e. close to the world spawn or the storage base itself.
+	public const int HomeReachTiles = 90;
+
+	public static bool PlayerAtHome()
+	{
+		if (Systems.HeadlessTestMode.PretendPlayerHome)
+			return true;
+		var spawn = new Vector2(Main.spawnTileX * 16f, Main.spawnTileY * 16f);
+		return World.PlayerView.AnyRealPlayerWithin(spawn, HomeReachTiles * 16f)
+			|| World.PlayerView.AnyRealPlayerWithin(Center, HomeReachTiles * 16f);
 	}
 
 	public static void Save(TagCompound tag)

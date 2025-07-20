@@ -31,4 +31,17 @@ public static class PlayerView
 		}
 		return false;
 	}
+
+	// Is any real (connected) player within `pixels` of a world point? Avatars parked
+	// in the high player slots don't count — they are the buddies themselves.
+	public static bool AnyRealPlayerWithin(Vector2 world, float pixels)
+	{
+		float sq = pixels * pixels;
+		foreach (var player in Main.player)
+		{
+			if (IsRealPlayer(player) && Vector2.DistanceSquared(player.Center, world) <= sq)
+				return true;
+		}
+		return false;
+	}
 }
