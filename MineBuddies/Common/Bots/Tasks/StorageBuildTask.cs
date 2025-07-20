@@ -119,6 +119,14 @@ public sealed class StorageBuildTask : BotTask
 		if (StorageBase.NeedsExpansion())
 			StorageBase.Expand();
 		var op = FirstBuildable();
+		// The shell (blocks/walls/platforms — all craftable from stone) must rise in
+		// strict order so the builder always stands on what it placed. If the first
+		// still-missing shell piece only lacks material, do NOT skip ahead to a higher
+		// piece we happen to carry material for: that builds the roof before the
+		// ground-floor walls and strands the builder out of reach. Divert to crafting
+		// its material instead (GatherStone makes brick/wall/platform).
+		if (op != null && ShellMaterialShort())
+			op = null;
 		if (BotDiagnostics.Enabled && Main.GameUpdateCount - lastTraceAt > 120)
 		{
 			lastTraceAt = Main.GameUpdateCount;
@@ -152,12 +160,36 @@ public sealed class StorageBuildTask : BotTask
 		return null;
 	}
 
+	// Blocks, walls and platforms are all smelted/crafted from stone, so the builder
+	// can always make more; chests, signs and doors are wood furniture the player must
+	// supply (buddies never craft with wood).
+	static bool BotCanCraft(BuildOpKind kind) =>
+		kind is BuildOpKind.Block or BuildOpKind.Wall or BuildOpKind.Platform;
+
+	// True when the first still-needed shell piece (in plan order, skipping only
+	// unbuildable furniture the bot can't craft) is one we lack material for — meaning
+	// we should go craft/fetch rather than skip ahead and build higher out of order.
+	bool ShellMaterialShort()
+	{
+		foreach (var op in StorageBase.Operations())
+		{
+			if (StorageBase.IsSatisfied(op) || GivenUp(op))
+				continue;
+			if (!BotCanCraft(op.Kind))
+				continue; // furniture: fill it opportunistically, don't let it gate the shell
+			return !HasMaterialFor(op.Kind);
+		}
+		return false;
+	}
+
 	bool HasMaterialFor(BuildOpKind kind) => kind switch
 	{
 		BuildOpKind.Block => BlockItem() != null,
 		BuildOpKind.Wall => WallItem() != null,
 		BuildOpKind.Platform => Bot.Hands.HasPlatform,
-		BuildOpKind.Door => DoorItem() != null,
+		// Buddies never hang doors — a door is wood furniture they do not craft, and
+		// placing it is left to the player. The doorway is simply skipped and waits.
+		BuildOpKind.Door => false,
 		BuildOpKind.Chest or BuildOpKind.FreeChest => ChestItem() != null,
 		BuildOpKind.Sign or BuildOpKind.FreeSign => SignItem() != null,
 		_ => false
@@ -282,9 +314,9 @@ public sealed class StorageBuildTask : BotTask
 			BuildOpKind.Block => Bot.Hands.Place(tool, op.Tile),
 			BuildOpKind.Wall => Bot.Hands.PlaceWall(tool, op.Tile),
 			BuildOpKind.Platform => Bot.Hands.PlacePlatform(op.Tile),
-			BuildOpKind.Door => Bot.Hands.Place(tool, op.Tile),
-			BuildOpKind.Chest or BuildOpKind.FreeChest => Bot.Hands.Place(tool, op.Tile),
-			BuildOpKind.Sign or BuildOpKind.FreeSign => Bot.Hands.Place(tool, op.Tile),
+			BuildOpKind.Door => Bot.Hands.Place(tool, PlacementTile(op)),
+			BuildOpKind.Chest or BuildOpKind.FreeChest => Bot.Hands.Place(tool, PlacementTile(op)),
+			BuildOpKind.Sign or BuildOpKind.FreeSign => Bot.Hands.Place(tool, PlacementTile(op)),
 			_ => false
 		};
 		if (!placed)
@@ -300,6 +332,18 @@ public sealed class StorageBuildTask : BotTask
 		Sync(op.Tile);
 		if (op.Kind is BuildOpKind.Sign or BuildOpKind.FreeSign)
 			WriteSign(op);
+	}
+
+	// A multi-tile object (chest, sign, door) is placed at its TileObjectData origin,
+	// not its visual top-left. Chests anchor on their bottom row, so a chest whose
+	// top-left the plan records at (x, y) must be placed at (x, y+1); signs anchor
+	// differently. Shifting by the object's own Origin lands every piece exactly where
+	// the plan intends — without it, TileObject.CanPlace rejects the spot (off by a row).
+	Point PlacementTile(BuildOp op)
+	{
+		var tool = ToolFor(op);
+		var data = tool is { createTile: >= 0 } ? Terraria.ObjectData.TileObjectData.GetTileData(tool.createTile, tool.placeStyle) : null;
+		return data == null ? op.Tile : new Point(op.Tile.X + data.Origin.X, op.Tile.Y + data.Origin.Y);
 	}
 
 	void WriteSign(BuildOp op)
@@ -319,9 +363,14 @@ public sealed class StorageBuildTask : BotTask
 			NetMessage.SendTileSquare(-1, tile.X - 1, tile.Y - 1, 4);
 	}
 
-	// Out of materials: top up gray brick / walls / platforms by crafting from
-	// stone when a station is in reach, otherwise go mine the nearest stone.
-	const int GrayBrickReserve = 90;
+	// Out of placeable material for the next shell piece: make what that piece needs,
+	// in bulk, at the right station. The chain (all from mined stone):
+	//   2 Stone Block →(furnace) 1 Gray Brick;  1 Gray Brick →(bench) 4 Gray Brick Wall;
+	//   1 Gray Brick → 1 Stone Platform (by hand).
+	// Blocks use raw Stone Block directly, so only walls/platforms need brick.
+	const int GrayBrickReserve = 120;
+	const int WallReserve = 80;
+	const int PlatformReserve = 40;
 
 	void GatherStone()
 	{
@@ -329,30 +378,41 @@ public sealed class StorageBuildTask : BotTask
 		// Refresh station adjacency first — crafting checks avatar.adjTile, which is
 		// only populated by this call (otherwise the builder can never craft).
 		Avatar.AdjTiles();
-		// Stone platforms are hand-crafted from gray brick; brick/walls need the
-		// furnace/bench we may be standing at. Do whatever is possible right here.
-		TryCraftAnyPlatform();
-		if (TryCraftItem(ItemID.GrayBrick) || TryCraftItem(ItemID.GrayBrickWall))
-			return;
+		bool atFurnace = Avatar.adjTile[TileID.Furnaces];
+		bool atBench = Avatar.adjTile[TileID.WorkBenches];
 		int stone = Inventory.Count(Avatar, ItemID.StoneBlock);
 		int brick = Inventory.Count(Avatar, ItemID.GrayBrick);
-		var next = StorageBase.NextMissing();
-		// Everything is made of gray brick, which is smelted from stone at a furnace:
-		// if we are short on brick but have stone, go stand at the furnace.
-		if (brick < GrayBrickReserve && stone >= 2 && !Avatar.adjTile[TileID.Furnaces] && FindStation(TileID.Furnaces) is Point furnace)
+		// What is the first shell piece we still owe? That decides what to craft.
+		var shell = FirstShellKind();
+		bool needsBrick = shell is BuildOpKind.Wall or BuildOpKind.Platform;
+
+		// Finish the piece's own material first if we are standing at the station for
+		// it (bulk, so a single furnace/bench visit stocks many at once).
+		if (shell == BuildOpKind.Wall && atBench && brick > 0 && CraftRepeat(ItemID.GrayBrickWall, WallReserve))
+			return;
+		if (shell == BuildOpKind.Platform && brick > 0 && CraftRepeat(ItemID.StonePlatform, PlatformReserve))
+			return;
+		// Keep gray brick stocked for walls/platforms while at the furnace.
+		if (needsBrick && brick < GrayBrickReserve && stone >= 2 && atFurnace && CraftRepeat(ItemID.GrayBrick, GrayBrickReserve))
+			return;
+
+		// Not at the station the next step needs: walk to it. Brick (furnace) comes
+		// before walls (bench), so a wall with no brick yet heads to the furnace.
+		if (needsBrick && brick < GrayBrickReserve && stone >= 2 && !atFurnace && FindStation(TileID.Furnaces) is Point furnace)
 		{
 			Detail = "heading to the furnace";
 			Bot.Motor.MoveTo(furnace.ToWorldCoordinates(8f, 8f), 24f);
 			return;
 		}
-		// Walls need a work bench and we have the brick for them: go to the bench.
-		if (next is { Kind: BuildOpKind.Wall } && brick > 0 && !Avatar.adjTile[TileID.WorkBenches] && FindStation(TileID.WorkBenches) is Point bench)
+		if (shell == BuildOpKind.Wall && brick > 0 && !atBench && FindStation(TileID.WorkBenches) is Point bench)
 		{
 			Detail = "heading to the work bench";
 			Bot.Motor.MoveTo(bench.ToWorldCoordinates(8f, 8f), 24f);
 			return;
 		}
-		if (stone >= StoneReserve)
+
+		// Enough stone already (and brick, if this step needs it): nothing more to fetch.
+		if (stone >= StoneReserve && (!needsBrick || brick >= GrayBrickReserve))
 			return;
 		var excluded = new System.Collections.Generic.HashSet<Point>();
 		var ore = BotWorldSystem.KnowledgeOf(Bot.Faction).NearestKnown(Bot.CenterTile, StoneTiles, excluded, 4000);
@@ -362,6 +422,19 @@ public sealed class StorageBuildTask : BotTask
 			Bot.Hands.Dig(target);
 		else
 			Bot.Motor.MoveTo(target.ToWorldCoordinates(8f, 8f), 24f);
+	}
+
+	// Kind of the first shell piece (Block/Wall/Platform) still missing, skipping
+	// satisfied ops, given-up ops and furniture the bot cannot craft.
+	BuildOpKind? FirstShellKind()
+	{
+		foreach (var op in StorageBase.Operations())
+		{
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || !BotCanCraft(op.Kind))
+				continue;
+			return op.Kind;
+		}
+		return null;
 	}
 
 	// No stone is known yet: sink a shaft from under the base to the first stone in
@@ -379,37 +452,39 @@ public sealed class StorageBuildTask : BotTask
 
 	static readonly System.Collections.Generic.HashSet<int> StoneTiles = new() { TileID.Stone };
 
-	bool TryCraftItem(int resultType)
+	// Craft the result up to `reserve` in one visit (bulk), stopping as soon as a
+	// craft can no longer run (out of ingredients, or station adjacency lost). Returns
+	// true if at least one was crafted, so the caller spends the tick here.
+	bool CraftRepeat(int resultType, int reserve)
 	{
-		if (Inventory.Count(Avatar, resultType) >= StoneReserve)
-			return false;
+		bool any = false;
+		for (int i = 0; i < reserve && Inventory.Count(Avatar, resultType) < reserve; i++)
+		{
+			if (!TryCraftOnce(resultType))
+				break;
+			any = true;
+		}
+		if (any)
+			Detail = $"crafting {resultType switch { ItemID.GrayBrick => "gray brick", ItemID.GrayBrickWall => "wall", ItemID.StonePlatform => "platform", _ => "materials" }}";
+		return any;
+	}
+
+	bool TryCraftOnce(int resultType)
+	{
 		foreach (var recipe in Main.recipe)
 		{
 			if (recipe?.createItem == null || recipe.createItem.type != resultType)
 				continue;
-			if (Crafting.HasIngredients(Avatar, recipe) && Crafting.HasStations(Avatar, recipe))
-				return Crafting.TryCraft(Avatar, recipe);
-		}
-		return false;
-	}
-
-	bool TryCraftAnyPlatform()
-	{
-		if (Bot.Hands.HasPlatform)
-			return false;
-		foreach (var recipe in Main.recipe)
-		{
-			var result = recipe?.createItem;
-			if (result == null || result.createTile < 0 || !Main.tileSolidTop[result.createTile] || IsWoodRecipe(recipe))
+			// Don't cannibalise finished pieces back into raw stock (e.g. gray brick has
+			// a recipe from stone platforms and from brick walls — only make it from
+			// stone blocks, so stocking brick never undoes a wall or platform).
+			if (resultType == ItemID.GrayBrick && !recipe.requiredItem.Any(i => i.type == ItemID.StoneBlock))
 				continue;
 			if (Crafting.HasIngredients(Avatar, recipe) && Crafting.HasStations(Avatar, recipe))
 				return Crafting.TryCraft(Avatar, recipe);
 		}
 		return false;
 	}
-
-	static bool IsWoodRecipe(Recipe recipe) =>
-		recipe.requiredItem.Any(item => item.type == ItemID.Wood);
 
 	bool PlayerNearSpawn()
 	{

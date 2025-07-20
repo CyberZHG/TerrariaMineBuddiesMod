@@ -25,16 +25,18 @@ public sealed class DebugWatch : ModSystem
 	const int ProgressInterval = 300;
 
 	readonly HashSet<Point> doors = new();
+	readonly HashSet<Point> chests = new();
 	int tick;
 	int lastSatisfied = -1;
 
-	public override void OnWorldLoad() { doors.Clear(); tick = 0; lastSatisfied = -1; }
+	public override void OnWorldLoad() { doors.Clear(); chests.Clear(); tick = 0; lastSatisfied = -1; }
 
 	public override void PostUpdateWorld()
 	{
 		if (!Active || !BotWorldSystem.IsRunning)
 			return;
 		CheckKnownDoors();
+		CheckKnownChests();
 		if (tick % RescanInterval == 0)
 			Reseed();
 		if (tick % ProgressInterval == 0)
@@ -49,11 +51,22 @@ public sealed class DebugWatch : ModSystem
 			if (TileQuery.IsDoor(cell.X, cell.Y))
 				continue;
 			doors.Remove(cell);
-			LogDoorLost(cell);
+			LogLost("DOOR", cell);
 		}
 	}
 
-	void LogDoorLost(Point cell)
+	void CheckKnownChests()
+	{
+		foreach (var cell in chests.ToList())
+		{
+			if (Chest.FindChest(cell.X, cell.Y) >= 0)
+				continue;
+			chests.Remove(cell);
+			LogLost("CHEST", cell);
+		}
+	}
+
+	void LogLost(string what, Point cell)
 	{
 		int tileType = TileQuery.TypeAt(cell);
 		string became = tileType < 0 ? "air" : $"tile {tileType}";
@@ -62,7 +75,7 @@ public sealed class DebugWatch : ModSystem
 			.OrderBy(bot => Vector2.Distance(bot.Center, cell.ToWorldCoordinates()))
 			.Select(bot => $"{bot.Name}[task={bot.Brain.Current?.NameKey}:{bot.Brain.Current?.Detail}; goal={bot.Brain.GoalName}; at={bot.CenterTile}; digTarget={bot.Motor.TileToDig?.ToString() ?? "-"}; motor={bot.Motor.Describe()}]")
 			.ToList();
-		BotDiagnostics.LogWorld($"DOOR LOST at {cell} (now {became}); {nearby.Count} buddy(s) within {NearDoorTiles}t: {(nearby.Count == 0 ? "NONE nearby" : string.Join(" | ", nearby))}{World.TerrainDump.Around(cell, 16, 8)}");
+		BotDiagnostics.LogWorld($"{what} LOST at {cell} (now {became}); {nearby.Count} buddy(s) within {NearDoorTiles}t: {(nearby.Count == 0 ? "NONE nearby" : string.Join(" | ", nearby))}{World.TerrainDump.Around(cell, 16, 8)}");
 	}
 
 	void Reseed()
@@ -71,6 +84,18 @@ public sealed class DebugWatch : ModSystem
 		int sx = Main.spawnTileX, sy = Main.spawnTileY;
 		AddDoorsIn(sx - WatchHalfWidth, sy - WatchHalfHeight, sx + WatchHalfWidth, sy + WatchHalfHeight);
 		AddDoorsIn(center.X - WatchHalfWidth, center.Y - WatchHalfHeight, center.X + WatchHalfWidth, center.Y + WatchHalfHeight);
+		AddChestsNear(center);
+	}
+
+	void AddChestsNear(Point center)
+	{
+		foreach (var chest in Main.chest)
+		{
+			if (chest == null)
+				continue;
+			if (System.Math.Abs(chest.x - center.X) <= WatchHalfWidth && System.Math.Abs(chest.y - center.Y) <= WatchHalfHeight)
+				chests.Add(new Point(chest.x, chest.y));
+		}
 	}
 
 	void AddDoorsIn(int left, int top, int right, int bottom)

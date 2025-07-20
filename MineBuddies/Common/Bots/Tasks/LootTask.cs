@@ -195,5 +195,6 @@ public sealed class LootTask : BotTask
 		&& Main.LocalPlayer.chest != System.Array.IndexOf(Main.chest, chest);
 
 	static bool IsAtAnyBase(Chest chest) =>
-		BotWorldSystem.Factions.Any(faction => faction.Settlement?.Contains(chest.x, chest.y) == true);
+		Building.StorageBase.Contains(chest.x, chest.y)
+		|| BotWorldSystem.Factions.Any(faction => faction.Settlement?.Contains(chest.x, chest.y) == true);
 }
