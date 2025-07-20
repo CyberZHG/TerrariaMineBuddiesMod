@@ -10,23 +10,15 @@ public static class Junk
 {
 	const int InventoryPressureSlots = 46;
 	const int OverflowSlots = 49;
-	const int OverflowNaturalBlockReserve = 20;
 	const int OverflowCheapItemValue = 100;
-	const int DefaultNaturalBlockReserve = 50;
+	public const int Plenty = 9999;
 
-	static readonly Dictionary<int, int> Reserves = new()
-	{
-		[ItemID.DirtBlock] = 60,
-		[ItemID.StoneBlock] = 999,
-		[ItemID.GraniteBlock] = 250,
-		[ItemID.MarbleBlock] = 250,
-		[ItemID.SandBlock] = 100,
-		[ItemID.ClayBlock] = 300,
-		[ItemID.Acorn] = 20
-	};
+	static readonly Dictionary<int, int> Reserves = new();
 
 	public static bool IsUnwanted(Bot bot, Item item)
 	{
+		if (Inventory.Count(bot.Avatar, item.type) >= Plenty)
+			return true;
 		if (bot.Brain.PlannedItemTypes.Contains(item.type) || IsBossSummon(item) || IsPlatform(item) || FitsExistingStack(bot.Avatar, item) || DyeTaste.IsFavorite(bot.Faction, item))
 			return false;
 		int reserve = IsOverflowing(bot) ? OverflowReserveFor(item) : ReserveFor(item);
@@ -48,16 +40,18 @@ public static class Junk
 
 	static int OverflowReserveFor(Item item) =>
 		CraftingBlocks.Contains(item.type) ? int.MaxValue
-		: IsNaturalBlock(item) ? OverflowNaturalBlockReserve
+		: IsNaturalBlock(item) ? Plenty
 		: IsGrassSeed(item) || item.type == ItemID.Acorn || IsCheapClutter(item) ? 0
 		: ReserveFor(item);
 
 	public static void TrashExcessIfCrowded(Bot bot)
 	{
+		TrashBeyondPlenty(bot);
 		int used = Inventory.UsedSlots(bot.Avatar);
 		if (used < InventoryPressureSlots)
 			return;
 		TrashExcess(bot);
+		TrashOutgrownWeapons(bot);
 		if (IsOverflowing(bot))
 			TrashOverflow(bot);
 		if (IsOverflowing(bot))
@@ -73,7 +67,7 @@ public static class Junk
 	static void DropHardestToUse(Bot bot)
 	{
 		var victim = Kit.ItemsToStore(bot)
-			.Where(item => !IsBossSummon(item) && !CraftingBlocks.Contains(item.type) && item.fishingPole <= 0 && !bot.Brain.PlannedItemTypes.Contains(item.type) && !DyeTaste.IsFavorite(bot.Faction, item))
+			.Where(item => !IsBossSummon(item) && !CraftingBlocks.Contains(item.type) && !BotHands.IsBattlePotion(item.type) && !(item.potion && item.healLife > 0) && item.fishingPole <= 0 && !bot.Brain.PlannedItemTypes.Contains(item.type) && !DyeTaste.IsFavorite(bot.Faction, item))
 			.OrderBy(Usefulness)
 			.ThenBy(item => (long)item.value * item.stack)
 			.FirstOrDefault();
@@ -97,13 +91,24 @@ public static class Junk
 			return 5;
 		if (item.material)
 			return 4;
-		if (item.potion || item.ammo > 0 || item.accessory)
+		if (item.potion || IsBuffPotion(item) || item.ammo > 0 || item.accessory)
 			return 3;
 		if (item.damage > 0 || item.pick > 0 || item.axe > 0 || item.hammer > 0 || !item.vanity && (item.headSlot >= 0 || item.bodySlot >= 0 || item.legSlot >= 0))
 			return 2;
 		if (item.createTile >= 0 || item.createWall > 0)
 			return 1;
 		return 0;
+	}
+
+	static void TrashBeyondPlenty(Bot bot)
+	{
+		Inventory.MergeStacks(bot.Avatar);
+		foreach (var group in Inventory.Items(bot.Avatar).GroupBy(item => item.type).ToList())
+		{
+			int excess = group.Sum(item => item.stack) - Plenty;
+			if (excess > 0)
+				Discard(bot, group.First(), excess, $"already {Plenty}");
+		}
 	}
 
 	static void TrashOverflow(Bot bot)
@@ -127,7 +132,7 @@ public static class Junk
 	{
 		var planned = bot.Brain.PlannedItemTypes;
 		var cheapest = Kit.ItemsToStore(bot)
-			.Where(item => item.type != incoming.type && !planned.Contains(item.type))
+			.Where(item => item.type != incoming.type && !planned.Contains(item.type) && !IsBossSummon(item))
 			.MinBy(item => (long)item.value * item.stack);
 		if (cheapest == null)
 			return false;
@@ -154,6 +159,20 @@ public static class Junk
 		BotDiagnostics.Log(bot, $"sold {loot.Count} pieces of outgrown loot to the {shopkeeper.TypeName} for {earned} copper");
 	}
 
+	static void TrashOutgrownWeapons(Bot bot)
+	{
+		var hammer = bot.Hands.BestHammer;
+		var outgrown = Kit.ItemsToStore(bot).Where(item => item != hammer && item.damage > 0 && IsSellableLoot(item) && Outclassed(bot, item));
+		foreach (var group in outgrown.GroupBy(item => item.type).ToList())
+		{
+			foreach (var item in group.OrderByDescending(item => item.damage).Skip(UpgradesTeammate(bot, group.First()) ? 1 : 0).ToList())
+			{
+				BotDiagnostics.Log(bot, $"trashed outgrown {item.Name} (bag crowded)");
+				item.TurnToAir();
+			}
+		}
+	}
+
 	static readonly Planning.GearKind[] ShareableKinds =
 	{
 		Planning.GearKind.Head, Planning.GearKind.Body, Planning.GearKind.Legs, Planning.GearKind.Pickaxe,
@@ -167,9 +186,10 @@ public static class Junk
 			int power = Planning.Equipment.PowerOf(item, kind);
 			if (power <= 0)
 				continue;
+			bool weapon = kind is Planning.GearKind.MeleeWeapon or Planning.GearKind.RangedWeapon or Planning.GearKind.MagicWeapon or Planning.GearKind.SummonWeapon;
 			foreach (var mate in Systems.BotWorldSystem.Bots)
 			{
-				if (mate.FactionId == bot.FactionId && mate != bot && Planning.Equipment.BestPower(mate.Avatar, kind) < power)
+				if (mate.FactionId == bot.FactionId && mate != bot && (!weapon || mate.Personality.Style == BotHands.StyleOf(item)) && Planning.Equipment.BestPower(mate.Avatar, kind) < power)
 					return true;
 			}
 		}
@@ -200,57 +220,116 @@ public static class Junk
 
 	const int OutdatedGearValue = 5000;
 
-	public static bool IsStorageClutter(Bot bot, Item item, bool duplicate)
+	const int KeptAccessoryCopies = 2;
+	const int KeptFullStacks = 2;
+
+	static bool IsStorageClutter(Bot bot, Item item, int copiesBefore, int amountBefore)
 	{
-		if (IsBossSummon(item) || bot.Brain.PlannedItemTypes.Contains(item.type) || item.accessory || item.potion)
+		if (item.IsACoin)
+			return false;
+		if (item.maxStack > 1 && amountBefore >= Plenty)
+			return true;
+		if (IsBossSummon(item) || bot.Brain.PlannedItemTypes.Contains(item.type))
+			return false;
+		if (item.maxStack > 1)
+			return amountBefore >= System.Math.Min(item.maxStack * KeptFullStacks, Plenty) || IsCheapClutter(item);
+		if (item.accessory)
+			return copiesBefore >= KeptAccessoryCopies;
+		if (item.potion)
 			return false;
 		if (IsCheapClutter(item) || item.createTile == TileID.Statues || item.createTile == TileID.PressurePlates)
 			return true;
 		bool gear = item.damage > 0 || item.pick > 0 || item.axe > 0 || item.hammer > 0 || item.headSlot >= 0 || item.bodySlot >= 0 || item.legSlot >= 0;
-		return gear && item.maxStack == 1 && (duplicate || item.value < OutdatedGearValue) && !UpgradesTeammate(bot, item);
+		return gear && (copiesBefore > 0 || item.value < OutdatedGearValue) && !UpgradesTeammate(bot, item);
 	}
 
-	public static bool StorageHasClutter(Bot bot, IEnumerable<Chest> chests)
+	static IEnumerable<Item> StorageClutter(Bot bot, IEnumerable<Chest> chests)
 	{
-		var seen = new HashSet<int>();
-		foreach (var chest in chests)
-		{
-			foreach (var item in chest.item)
-			{
-				if (item != null && !item.IsAir && IsStorageClutter(bot, item, !seen.Add(item.type)))
-					return true;
-			}
-		}
-		return false;
-	}
-
-	public static void PurgeStorage(Bot bot, IEnumerable<Chest> chests)
-	{
-		var seen = new HashSet<int>();
-		var shopkeeper = Planning.Shops.NearbyShopkeeper(bot.Center);
-		int purged = 0;
-		long earned = 0;
+		var copies = new Dictionary<int, int>();
+		var amounts = new Dictionary<int, int>();
 		foreach (var chest in chests)
 		{
 			foreach (var item in chest.item)
 			{
 				if (item == null || item.IsAir)
 					continue;
-				bool duplicate = !seen.Add(item.type);
-				if (!IsStorageClutter(bot, item, duplicate))
-					continue;
-				if (shopkeeper != null)
-					earned += Planning.Shops.SellPrice(item, item.stack);
-				item.TurnToAir();
-				purged++;
+				copies.TryGetValue(item.type, out int copiesBefore);
+				amounts.TryGetValue(item.type, out int amountBefore);
+				copies[item.type] = copiesBefore + 1;
+				amounts[item.type] = amountBefore + item.stack;
+				if (IsStorageClutter(bot, item, copiesBefore, amountBefore))
+					yield return item;
 			}
 		}
-		if (purged == 0)
+	}
+
+	static bool HasLooseStacks(IEnumerable<Chest> chests)
+	{
+		var partial = new HashSet<int>();
+		foreach (var chest in chests)
+		{
+			foreach (var item in chest.item)
+			{
+				if (item != null && !item.IsAir && item.stack < item.maxStack && !partial.Add(item.type))
+					return true;
+			}
+		}
+		return false;
+	}
+
+	static int MergeStacks(IEnumerable<Chest> chests)
+	{
+		var open = new Dictionary<int, Item>();
+		int freed = 0;
+		foreach (var chest in chests)
+		{
+			foreach (var item in chest.item)
+			{
+				if (item == null || item.IsAir || item.maxStack <= 1)
+					continue;
+				if (open.TryGetValue(item.type, out var target) && target.prefix == item.prefix)
+				{
+					int moved = System.Math.Min(item.stack, target.maxStack - target.stack);
+					target.stack += moved;
+					item.stack -= moved;
+					if (item.stack <= 0)
+					{
+						item.TurnToAir();
+						freed++;
+						continue;
+					}
+				}
+				if (item.stack < item.maxStack)
+					open[item.type] = item;
+			}
+		}
+		return freed;
+	}
+
+	public static bool StorageHasClutter(Bot bot, IEnumerable<Chest> chests) => HasLooseStacks(chests) || StorageClutter(bot, chests).Any();
+
+	public static void PurgeStorage(Bot bot, IEnumerable<Chest> chests)
+	{
+		var list = chests.ToList();
+		int merged = MergeStacks(list);
+		var shopkeeper = Planning.Shops.NearbyShopkeeper(bot.Center);
+		int purged = 0;
+		long earned = 0;
+		foreach (var item in StorageClutter(bot, list).ToList())
+		{
+			if (shopkeeper != null)
+				earned += Planning.Shops.SellPrice(item, item.stack);
+			item.TurnToAir();
+			purged++;
+		}
+		if (purged == 0 && merged == 0)
 			return;
 		if (earned > 0)
 			Inventory.AddCoins(bot.Avatar, earned);
-		BotDiagnostics.Log(bot, $"cleared {purged} cluttering stacks from storage (earned {earned} copper)");
+		BotDiagnostics.Log(bot, $"merged {merged} and cleared {purged} cluttering stacks from storage (earned {earned} copper)");
 	}
+
+	static bool IsBuffPotion(Item item) => item.consumable && item.buffType > 0 && item.buffTime > 0;
 
 	public static bool IsPlatform(Item item) => item.createTile >= 0 && TileID.Sets.Platforms[item.createTile];
 
@@ -263,7 +342,7 @@ public static class Junk
 
 	static bool IsCheapClutter(Item item) =>
 		!IsBossSummon(item) && !item.material && item.damage <= 0 && item.createTile < 0 && item.createWall <= 0 && !item.accessory
-		&& item.headSlot < 0 && item.bodySlot < 0 && item.legSlot < 0 && !item.potion && item.value < OverflowCheapItemValue;
+		&& item.headSlot < 0 && item.bodySlot < 0 && item.legSlot < 0 && !item.potion && !IsBuffPotion(item) && item.value < OverflowCheapItemValue;
 
 	public static void TrashExcess(Bot bot)
 	{
@@ -291,10 +370,10 @@ public static class Junk
 			return 0;
 		if (Reserves.TryGetValue(item.type, out int reserve))
 			return reserve;
-		if (IsGrassSeed(item))
+		if (IsGrassSeed(item) || item.type == ItemID.Acorn)
 			return 0;
 		if (IsNaturalBlock(item))
-			return DefaultNaturalBlockReserve;
+			return Plenty;
 		return int.MaxValue;
 	}
 
