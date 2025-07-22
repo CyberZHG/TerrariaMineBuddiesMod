@@ -10,12 +10,18 @@ WORLD=${AUTOTERRA_WORLD:-AutoTest}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CONFIG="$(mktemp -t autoterra-serverconfig)"
 { echo "world=$WORLDS/$WORLD.wld"; cat "$HERE/serverconfig.txt"; } > "$CONFIG"
+# Run against an isolated mod folder holding only this mod, so the global
+# enabled.json is left untouched and no other mod loads into the run.
+MODS_DIR="$HOME/Library/Application Support/Terraria/tModLoader/Mods"
+MODS="$(mktemp -d -t minebuddies-mods)"
+cp "$MODS_DIR/MineBuddies.tmod" "$MODS/"
+echo '["MineBuddies"]' > "$MODS/enabled.json"
 if [[ "$2" == "--fresh" ]]; then
 	rm -f "$WORLDS/$WORLD.wld" "$WORLDS/$WORLD.twld" "$WORLDS/$WORLD.wld.bak" "$WORLDS/$WORLD.twld.bak"
 fi
 STOP_PATTERN=${AUTOTERRA_STOP_PATTERN:-}
 if [[ -z "$STOP_PATTERN" && "$AUTOTERRA_SCENARIO" == "nav" ]]; then
-	STOP_PATTERN="nav bench done"
+	STOP_PATTERN="MineBuddies]: nav bench done"
 fi
 LOG="$TML/tModLoader-Logs/server.log"
 cd "$TML" || exit 1
@@ -28,7 +34,7 @@ cd "$TML" || exit 1
 	AUTOTERRA_NAV_WORLD="${AUTOTERRA_NAV_WORLD:-}" \
 	AUTOTERRA_NAV_TRACE="${AUTOTERRA_NAV_TRACE:-}" \
 	AUTOTERRA_BOTS="${AUTOTERRA_BOTS:-}" \
-	"$TML/dotnet/dotnet" tModLoader.dll -server -config "$CONFIG" -nosteam > "$HERE/server-console.txt" 2>&1) &
+	"$TML/dotnet/dotnet" tModLoader.dll -server -config "$CONFIG" -modpath "$MODS" -nosteam > "$HERE/server-console.txt" 2>&1) &
 SERVER_SHELL=$!
 WAITED=0
 while (( WAITED < SECONDS_TO_RUN )); do
@@ -44,4 +50,5 @@ sleep 3
 pkill -P "$SERVER_SHELL" 2>/dev/null
 kill "$SERVER_SHELL" 2>/dev/null
 rm -f "$CONFIG"
+rm -rf "$MODS"
 echo "server stopped after ${WAITED} s; see $TML/tModLoader-Logs/server.log"

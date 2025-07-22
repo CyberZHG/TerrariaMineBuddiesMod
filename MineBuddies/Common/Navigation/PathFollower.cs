@@ -102,6 +102,23 @@ public sealed class PathFollower
 		return lastIntent;
 	}
 
+	static bool SameFloor(Point feet, Point node)
+	{
+		for (int x = Math.Min(feet.X, node.X); x <= Math.Max(feet.X, node.X); x++)
+			if (!PathFinder.IsSupportedNow(x, feet.Y))
+				return false;
+		return true;
+	}
+
+	static bool BodyFitsLevel(int x, int feetY)
+	{
+		for (int column = x; column <= x + 1; column++)
+			for (int row = feetY - 2; row <= feetY; row++)
+				if (TileQuery.IsSolid(column, row))
+					return false;
+		return true;
+	}
+
 	bool OutOfMaterial(NavigationAbilities abilities) =>
 		index < path.Nodes.Count && (path.Nodes[index].Arrival == MoveKind.Pillar && !abilities.CanPillar || path.Nodes[index].Arrival == MoveKind.Bridge && !abilities.CanBridge);
 
@@ -340,6 +357,9 @@ public sealed class PathFollower
 				intent.Jump = true;
 				intent.JumpHoldTicks = HoldTicksForRise(2);
 				break;
+			case MoveKind.Jump when grounded && rise == 0 && SameFloor(feet, node.Feet):
+				intent.Creep = true;
+				break;
 			case MoveKind.Jump:
 				intent.Jump = grounded && body.velocity.X * intent.MoveDirection > -TurnAroundSpeed || body.velocity.Y < 0f || rise > abilities.SingleJumpRise
 					|| !grounded && rise > 0 && abilities.JumpRise > abilities.SingleJumpRise;
@@ -357,7 +377,7 @@ public sealed class PathFollower
 				Leap(body, feet, grounded, node, abilities, ref intent);
 				break;
 			case MoveKind.Drop:
-				intent.DropThroughPlatforms = grounded && overNode;
+				intent.DropThroughPlatforms = grounded && (overNode || node.Feet.Y > feet.Y && Math.Abs(node.Feet.X - feet.X) == 1 && !BodyFitsLevel(node.Feet.X, feet.Y));
 				break;
 			case MoveKind.Dig:
 				intent.DigTile ??= FirstSolidToDig(feet, node.Feet);

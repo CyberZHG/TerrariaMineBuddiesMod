@@ -266,6 +266,8 @@ public sealed class PathSearch
 			{
 				edges.Add(new Edge(new Point(nx, y - 1), MoveKind.Walk, 1.5f));
 			}
+			else if (IsPlatformBelow(x, y) && SideDropLanding(x, nx, y) is Point under)
+				edges.Add(new Edge(under, MoveKind.Drop, 1.5f + (under.Y - y) * 0.3f));
 			if (abilities.CanDig && anchored)
 			{
 				TryDig(node, new Point(nx, y));
@@ -407,12 +409,12 @@ public sealed class PathSearch
 		int arc = y - 2;
 		for (int direction = -1; direction <= 1; direction += 2)
 		{
-			if (Supported(x + direction, y) || !BodyClear(x + direction, y) || !BodyClear(x, arc))
+			if (Supported(x + direction, y) || !BodyClear(x + direction, y) || !BodyClear(x, arc) || PlatformInArc(x, y) || PlatformInArc(x + direction, y))
 				continue;
 			for (int dx = 2; dx <= reach; dx++)
 			{
 				int nx = x + direction * dx;
-				if (!BodyClear(nx, arc) || RopeInArc(nx, arc))
+				if (!BodyClear(nx, arc) || RopeInArc(nx, arc) || PlatformInArc(nx, y))
 					break;
 				for (int ny = y - 1; ny <= y + LeapDropTiles && BodyClear(nx, ny); ny++)
 				{
@@ -423,6 +425,14 @@ public sealed class PathSearch
 				}
 			}
 		}
+	}
+
+	bool PlatformInArc(int x, int y)
+	{
+		for (int row = y - abilities.SingleJumpRise; row < y; row++)
+			if (TileQuery.IsPlatform(x, row) || TileQuery.IsPlatform(x + 1, row))
+				return true;
+		return false;
 	}
 
 	const int HookColumnSpan = 10;
@@ -669,6 +679,22 @@ public sealed class PathSearch
 		if (Flag(x, feetY, SupportKnown, SupportBit, out int index))
 			return (cells[index] & SupportBit) != 0;
 		return Remember(index, SupportKnown, SupportBit, PathFinder.IsSupportedNow(x, feetY));
+	}
+
+	const int MaxSideDrop = 4;
+
+	Point? SideDropLanding(int x, int nx, int y)
+	{
+		for (int below = y + 1; below <= y + MaxSideDrop; below++)
+		{
+			if (!BodyClear(x, below))
+				return null;
+			if (BodyClear(nx, below) && Supported(nx, below))
+				return new Point(nx, below);
+			if (Supported(x, below) && !IsPlatformBelow(x, below))
+				return null;
+		}
+		return null;
 	}
 
 	static bool IsPlatformBelow(int x, int feetY) =>
