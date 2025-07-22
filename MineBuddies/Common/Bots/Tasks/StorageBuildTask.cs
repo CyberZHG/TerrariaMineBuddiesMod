@@ -244,8 +244,10 @@ public sealed class StorageBuildTask : BotTask
 		_ => false
 	};
 
-	Item BlockItem() => Carried(ItemID.GrayBrick) ?? Carried(ItemID.StoneBlock);
-	Item WallItem() => Carried(ItemID.GrayBrickWall) ?? Carried(ItemID.StoneWall);
+	// The base is built from gray brick and gray brick wall only — no stone fallback,
+	// so the shell is never left as stone (the builder crafts brick from stone instead).
+	Item BlockItem() => Carried(ItemID.GrayBrick);
+	Item WallItem() => Carried(ItemID.GrayBrickWall);
 	Item ChestItem() => Carried(ItemID.Chest);
 	Item SignItem() => Carried(ItemID.Sign);
 
@@ -329,7 +331,13 @@ public sealed class StorageBuildTask : BotTask
 			{
 				var cell = new Point(op.Tile.X + dx, op.Tile.Y + dy);
 				var tile = Main.tile[cell.X, cell.Y];
-				if (!tile.HasTile || Main.tileFrameImportant[tile.TileType])
+				if (!tile.HasTile)
+					continue;
+				// Clutter standing in a chest/sign/door's own cells keeps it from going
+				// down: besides natural blocks, clear a torch or a platform the lighting
+				// or build left there. Containers and the frame itself are left alone.
+				bool clutter = tile.TileType is TileID.Torches or TileID.Platforms;
+				if (Main.tileFrameImportant[tile.TileType] && !clutter)
 					continue;
 				if (TileQuery.IsChoppableTree(tile.TileType))
 					Bot.Hands.Chop(cell);
@@ -356,12 +364,64 @@ public sealed class StorageBuildTask : BotTask
 		}
 		if (!Bot.Hands.Ready)
 			return;
+		// A frame tile that is already a solid block of the wrong kind (stone, dirt, a
+		// leftover) is converted in place rather than dug out — the tile stays solid the
+		// whole time, so a door or chest resting on it is never dropped. First level any
+		// half block or slope (so furniture can sit flat on it), then swap the type to
+		// gray brick with the block-swap tool.
+		if (op.Kind == BuildOpKind.Block)
+		{
+			var here = Main.tile[op.Tile.X, op.Tile.Y];
+			if (here.HasTile && Main.tileSolid[here.TileType] && !Main.tileSolidTop[here.TileType])
+			{
+				if (here.IsHalfBlock || here.Slope != Terraria.ID.SlopeType.Solid)
+				{
+					here.IsHalfBlock = false;
+					here.Slope = Terraria.ID.SlopeType.Solid;
+					WorldGen.SquareTileFrame(op.Tile.X, op.Tile.Y);
+					Sync(op.Tile);
+					return;
+				}
+				if (here.TileType != TileID.GrayBrick)
+				{
+					// The swap also swings the pickaxe, whose reach can fall short of the
+					// block's placement reach that let us start building here. If the
+					// pickaxe cannot reach yet, step right up to the tile (no failure
+					// counted) so the swing lands instead of freezing just out of range.
+					var pickaxe = Bot.Hands.BestPickaxe;
+					if (pickaxe != null && !Bot.Hands.CanReach(pickaxe, op.Tile))
+					{
+						Bot.Motor.MoveTo(world, 8f);
+						return;
+					}
+					var swap = Bot.Hands.ReplaceBlock(tool, op.Tile);
+					if (swap == ToolResult.Working)
+					{
+						if (StorageBase.IsSatisfied(op))
+						{
+							placeFailures.Remove(op.Tile);
+							Sync(op.Tile);
+						}
+						return;
+					}
+					if (swap == ToolResult.OutOfReach)
+						{
+							Bot.Motor.MoveTo(world, 8f);
+							return;
+						}
+						// The swap tool refuses this tile (rare). Never dig it out — something
+					// may rest on it — just give it up after a while so the base completes.
+					placeFailures[op.Tile] = (placeFailures.TryGetValue(op.Tile, out int fails) ? fails : 0) + 1;
+					return;
+				}
+			}
+		}
 		if (ClearSpot(op) || ClearFootprint(op))
 			return;
 		bool placed = op.Kind switch
 		{
 			BuildOpKind.Block => Bot.Hands.Place(tool, op.Tile),
-			BuildOpKind.Wall => Bot.Hands.PlaceWall(tool, op.Tile),
+			BuildOpKind.Wall => ConvertOrPlaceWall(tool, op.Tile),
 			BuildOpKind.Platform => Bot.Hands.PlacePlatform(op.Tile),
 			BuildOpKind.Door => Bot.Hands.Place(tool, PlacementTile(op)),
 			BuildOpKind.Chest or BuildOpKind.FreeChest => Bot.Hands.Place(tool, PlacementTile(op)),
@@ -393,6 +453,20 @@ public sealed class StorageBuildTask : BotTask
 		var tool = ToolFor(op);
 		var data = tool is { createTile: >= 0 } ? Terraria.ObjectData.TileObjectData.GetTileData(tool.createTile, tool.placeStyle) : null;
 		return data == null ? op.Tile : new Point(op.Tile.X + data.Origin.X, op.Tile.Y + data.Origin.Y);
+	}
+
+	// A wall cell that already holds a wall of the wrong kind (the base's old stone
+	// wall) is swapped in place; an empty cell just gets the wall placed. Plain
+	// PlaceWall never overwrites an existing wall, so without this the shell stays
+	// stone-walled forever.
+	bool ConvertOrPlaceWall(Item wall, Point tile)
+	{
+		if (wall == null)
+			return false;
+		var here = Main.tile[tile.X, tile.Y];
+		if (here.WallType != WallID.None && here.WallType != wall.createWall)
+			return Bot.Hands.ReplaceWall(wall, tile);
+		return Bot.Hands.PlaceWall(wall, tile);
 	}
 
 	void WriteSign(BuildOp op)
@@ -433,7 +507,7 @@ public sealed class StorageBuildTask : BotTask
 		int brick = Inventory.Count(Avatar, ItemID.GrayBrick);
 		// What is the first shell piece we still owe? That decides what to craft.
 		var shell = FirstShellKind();
-		bool needsBrick = shell is BuildOpKind.Wall or BuildOpKind.Platform;
+		bool needsBrick = shell is BuildOpKind.Block or BuildOpKind.Wall or BuildOpKind.Platform;
 
 		// Finish the piece's own material first if we are standing at the station for
 		// it (bulk, so a single furnace/bench visit stocks many at once).

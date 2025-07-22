@@ -196,10 +196,14 @@ public static class StorageBase
 				for (int x = left; x <= right; x++)
 					yield return new BuildOp(BuildOpKind.Platform, new Point(x, above), BuddyShelfCategory.Misc);
 			// This storey's category signs and chests. They are 2 tiles tall and rest
-			// on the floor below, so their top-left tile is two rows above it.
-			yield return new BuildOp(BuildOpKind.Sign, new Point(left, below - 2), category);
-			yield return new BuildOp(BuildOpKind.Sign, new Point(right - 1, below - 2), category);
-			for (int x = left + 2; x <= right - 3; x += 2)
+			// on the floor below, so their top-left tile is two rows above it. On the
+			// ground storey the furniture is held one tile in from each side so the two
+			// doors have room to swing inward without knocking it off.
+			int fLeft = storey == 0 ? left + 1 : left;
+			int fRight = storey == 0 ? right - 1 : right;
+			yield return new BuildOp(BuildOpKind.Sign, new Point(fLeft, below - 2), category);
+			yield return new BuildOp(BuildOpKind.Sign, new Point(fRight - 1, below - 2), category);
+			for (int x = fLeft + 2; x <= fRight - 3; x += 2)
 				yield return new BuildOp(BuildOpKind.Chest, new Point(x, below - 2), category);
 			// The door sits in the bottom storey's wall gap (3 tiles tall; its top is
 			// three rows above the floor it stands on).
@@ -207,13 +211,15 @@ public static class StorageBase
 			{
 				yield return new BuildOp(BuildOpKind.Door, new Point(left - 1, floor - 3), BuddyShelfCategory.Misc);
 				yield return new BuildOp(BuildOpKind.Door, new Point(right + 1, floor - 3), BuddyShelfCategory.Misc);
+				// The outside walkway is level with the interior floor so buddies step
+				// straight out of the doorway onto it.
 				foreach (var (side, originX) in new[] { (-1, left - 2), (1, right + 2) })
 					for (int i = 0; i < OutsidePlatforms; i++)
-						yield return new BuildOp(BuildOpKind.Platform, new Point(originX + side * i, floor - 1), BuddyShelfCategory.Misc);
-				// The free chest + sign stand on the outside platforms (at floor-1).
+						yield return new BuildOp(BuildOpKind.Platform, new Point(originX + side * i, floor), BuddyShelfCategory.Misc);
+				// The free chest + sign stand on the outside walkway (at floor level).
 				int freeOriginX = FreeChestSide > 0 ? right + OutsidePlatforms : left - 1 - OutsidePlatforms;
-				yield return new BuildOp(BuildOpKind.FreeChest, new Point(freeOriginX, floor - 3), BuddyShelfCategory.Misc);
-				yield return new BuildOp(BuildOpKind.FreeSign, new Point(freeOriginX - Side, floor - 3), BuddyShelfCategory.Misc);
+				yield return new BuildOp(BuildOpKind.FreeChest, new Point(freeOriginX, floor - 2), BuddyShelfCategory.Misc);
+				yield return new BuildOp(BuildOpKind.FreeSign, new Point(freeOriginX - Side, floor - 2), BuddyShelfCategory.Misc);
 			}
 		}
 		// The solid top cap.
@@ -226,8 +232,13 @@ public static class StorageBase
 		var tile = Main.tile[op.Tile.X, op.Tile.Y];
 		return op.Kind switch
 		{
-			BuildOpKind.Block => tile.HasTile && Main.tileSolid[tile.TileType] && !Main.tileSolidTop[tile.TileType],
-			BuildOpKind.Wall => tile.WallType > WallID.None,
+			// The shell is gray brick and gray brick wall (not stone), so a stone or
+			// natural block/wall left over counts as unbuilt and gets converted — except
+			// right beside an existing door: rebuilding the block below or above a door (or
+			// the wall behind it) makes vanilla drop the door, so a solid tile touching a
+			// door is left as-is (a small stone border round each doorway, doors kept).
+			BuildOpKind.Block => tile.HasTile && (tile.TileType == TileID.GrayBrick || DoorNear(op.Tile)),
+			BuildOpKind.Wall => tile.WallType != WallID.None && (tile.WallType == WallID.GrayBrick || DoorNear(op.Tile)),
 			BuildOpKind.Platform => tile.HasTile && Main.tileSolidTop[tile.TileType],
 			BuildOpKind.Door => DoorNear(op.Tile),
 			BuildOpKind.Chest or BuildOpKind.FreeChest => ChestNear(op.Tile),
