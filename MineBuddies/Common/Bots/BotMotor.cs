@@ -1125,6 +1125,7 @@ public sealed class BotMotor
 		if (tileType < 0 || tileType == TileID.ClosedDoor)
 			return true;
 		return !Main.tileFrameImportant[tileType] && !HouseInspector.IsProtected(tile.X, tile.Y)
+			&& !PlayerHouse.Protects(tile.X, tile.Y)
 			&& !TileQuery.HoldsUpFixture(tile.X, tile.Y) && !TileQuery.AnchorsDoor(tile.X, tile.Y)
 			&& !StorageBase.Contains(tile.X, tile.Y)
 			&& (ExemptFromSpawnGuard || !StorageBase.IsSpawnProtected(tile.X, tile.Y))

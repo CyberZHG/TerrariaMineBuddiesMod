@@ -54,6 +54,7 @@ public sealed class BotBrain
 			new FishingTask(bot),
 			new NaturalistTask(bot),
 			new StoreTask(bot),
+			new TidyStorageTask(bot),
 			new DeliverTask(bot),
 			new WithdrawTask(bot),
 			new TidyCampTask(bot),

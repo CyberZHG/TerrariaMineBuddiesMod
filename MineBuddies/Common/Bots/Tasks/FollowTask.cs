@@ -58,6 +58,14 @@ public sealed class FollowTask : BotTask
 			return 0f;
 		}
 		MatchTeam(owner);
+		// Near home (the world spawn or the storage base), buddies do their own thing —
+		// build, idle, potter about — rather than huddling around the player. They only
+		// trail once the player heads out into the world.
+		if (StorageBase.WithinHomeZone(owner.Center))
+		{
+			catchingUp = false;
+			return 0f;
+		}
 		float keep = KeepDistance(owner);
 		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
 		if (!catchingUp && gap > keep + SlackTiles)

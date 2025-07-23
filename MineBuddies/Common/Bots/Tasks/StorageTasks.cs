@@ -95,8 +95,15 @@ public sealed class StoreTask : ChestVisitTask
 		return Math.Max(score, atBase ? 40f : 0f);
 	}
 
-	protected override Chest PickChest() => BaseStorage.ChestWithRoom(Bot.Faction, Bot.Center)
-		?? BaseStorage.Chests(Bot.Faction).OrderBy(chest => Vector2.DistanceSquared(Bot.Center, BaseStorage.TileOf(chest).ToWorldCoordinates())).FirstOrDefault();
+	protected override Chest PickChest()
+	{
+		// Walk to a chest of a category we are actually carrying, so each item lands on
+		// its own shelf. Only if no matching row has room do we fall back to any chest.
+		var categories = Kit.ItemsToStore(Bot).Select(BaseStorage.CategoryOf).ToHashSet();
+		return BaseStorage.ChestWithRoomFor(Bot.Faction, categories, Bot.Center)
+			?? BaseStorage.ChestWithRoom(Bot.Faction, Bot.Center)
+			?? BaseStorage.Chests(Bot.Faction).OrderBy(chest => Vector2.DistanceSquared(Bot.Center, BaseStorage.TileOf(chest).ToWorldCoordinates())).FirstOrDefault();
+	}
 
 	protected override void UseChest(Chest chest)
 	{
@@ -111,6 +118,10 @@ public sealed class StoreTask : ChestVisitTask
 		foreach (var item in Kit.ItemsToStore(Bot))
 		{
 			var category = BaseStorage.CategoryOf(item);
+			// Prefer the item's own category chest, then the Misc overflow row, then any
+			// chest in reach so a store always makes progress (never loops storing
+			// nothing). PickChest has already walked us to the right row where it could,
+			// and TidyStorageTask later relocates anything that had to fall back here.
 			var ordered = reachable
 				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0 : 1)
 				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1);
@@ -159,4 +170,152 @@ public sealed class WithdrawTask : ChestVisitTask
 			Bot.WithdrawnAt[step.ItemType] = Main.GameUpdateCount;
 		BotDiagnostics.Log(Bot, $"withdrew {Lang.GetItemNameValue(step.ItemType)} x{taken}");
 	}
+}
+
+// Re-sorts the base's own shelves: when the player drops items straight into the wrong
+// category chest, a buddy lifts the misfiled stacks into its hands and carries them to
+// the right shelf itself — a self-contained two-phase chore so a small batch is never
+// left stranded waiting on the (slot-count-gated) store task. Low priority: it never
+// pre-empts real work, but once it has lifted a batch it stays on until the batch is
+// re-filed (the items live in the bot's inventory meanwhile, so none are lost).
+public sealed class TidyStorageTask : BotTask
+{
+	const int HandlingTicks = 20;
+	const int RoomNeededSlots = 10;
+	const int MaxTypesPerVisit = 8;
+	const float TripRadius = 24f;
+
+	int timer;
+	bool delivering;
+
+	public TidyStorageTask(Bot bot) : base(bot) { }
+
+	public override string NameKey => "TidyStorage";
+
+	public override void Start()
+	{
+		base.Start();
+		timer = 0;
+		delivering = false;
+	}
+
+	static string TidyingDetail => Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.UI.TidyingStorage");
+
+	public override float Evaluate()
+	{
+		// Mid-move: finish re-filing the lifted batch before anything else store-related.
+		if (delivering && Kit.ItemsToStore(Bot).Any())
+		{
+			Detail = TidyingDetail;
+			return 34f;
+		}
+		if (Inventory.UsedSlots(Avatar) > Inventory.MainSlotCount - RoomNeededSlots || !BaseStorage.HasMisplaced(Bot.Faction))
+			return 0f;
+		Detail = TidyingDetail;
+		return 33f;
+	}
+
+	public override void Tick()
+	{
+		if (delivering)
+			Deliver();
+		else
+			Lift();
+	}
+
+	// Walk to a chest holding misfiled items and pull a batch of them into our hands.
+	void Lift()
+	{
+		var source = BaseStorage.ChestWithMisplaced(Bot.Faction, Bot.Center);
+		if (source == null)
+		{
+			IsFinished = true;
+			return;
+		}
+		if (!AtChest(source))
+			return;
+		if (timer++ < HandlingTicks)
+			return;
+		timer = 0;
+		var shelf = BaseStorage.CategoryOfChest(Bot.Faction, source);
+		var types = source.item
+			.Where(item => item != null && !item.IsAir && BaseStorage.CategoryOf(item) != shelf)
+			.Select(item => item.type)
+			.Distinct()
+			.Take(MaxTypesPerVisit)
+			.ToList();
+		int pulled = 0;
+		foreach (int type in types)
+		{
+			if (Inventory.UsedSlots(Avatar) >= Inventory.MainSlotCount - 1)
+				break;
+			pulled += BaseStorage.Withdraw(Avatar, source, type, int.MaxValue);
+		}
+		BotDiagnostics.Log(Bot, $"lifted {pulled} misfiled items off the {shelf} shelf to re-sort");
+		if (pulled == 0)
+			IsFinished = true;
+		else
+			delivering = true;
+	}
+
+	// Carry the lifted items to their proper shelves, one chest visit at a time.
+	void Deliver()
+	{
+		var item = Kit.ItemsToStore(Bot).FirstOrDefault();
+		if (item == null)
+		{
+			IsFinished = true;
+			return;
+		}
+		var category = BaseStorage.CategoryOf(item);
+		var target = BaseStorage.ChestWithRoomFor(Bot.Faction, Single(category), Bot.Center)
+			?? BaseStorage.ChestWithRoomFor(Bot.Faction, Single(BuddyShelfCategory.Misc), Bot.Center);
+		if (target == null)
+		{
+			// Every matching shelf is full — leave the rest in hand for the store task /
+			// shelf expansion to deal with, and stop so we are not circling pointlessly.
+			IsFinished = true;
+			return;
+		}
+		if (!AtChest(target))
+			return;
+		if (timer++ < HandlingTicks)
+			return;
+		timer = 0;
+		var reachable = BaseStorage.Chests(Bot.Faction).Where(chest => Bot.Hands.CanReach(null, BaseStorage.TileOf(chest))).ToList();
+		foreach (var storable in Kit.ItemsToStore(Bot).ToList())
+		{
+			var cat = BaseStorage.CategoryOf(storable);
+			var ordered = reachable
+				.Where(chest => BaseStorage.CategoryOfChest(Bot.Faction, chest) is var cc && (cc == cat || cc == BuddyShelfCategory.Misc))
+				.OrderBy(chest => BaseStorage.CategoryOfChest(Bot.Faction, chest) == cat ? 0 : 1);
+			foreach (var chest in ordered)
+			{
+				int before = storable.stack;
+				var leftover = BaseStorage.Deposit(chest, storable.Clone());
+				storable.stack -= before - (leftover.IsAir ? 0 : leftover.stack);
+				if (storable.stack <= 0)
+				{
+					storable.TurnToAir();
+					break;
+				}
+			}
+		}
+	}
+
+	bool AtChest(Chest chest)
+	{
+		var tile = BaseStorage.TileOf(chest);
+		if (Bot.Hands.CanReach(null, tile))
+		{
+			Bot.Motor.Stop();
+			Bot.Motor.Face(tile.ToWorldCoordinates());
+			return true;
+		}
+		if (!TravelOrTunnel(tile.ToWorldCoordinates(16f, 16f), TripRadius))
+			IsFinished = true;
+		return false;
+	}
+
+	static System.Collections.Generic.HashSet<BuddyShelfCategory> Single(BuddyShelfCategory category) => new() { category };
 }

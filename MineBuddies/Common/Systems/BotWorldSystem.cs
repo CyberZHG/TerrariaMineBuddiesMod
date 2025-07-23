@@ -91,6 +91,7 @@ public sealed class BotWorldSystem : ModSystem
 		loadedMapBuddies = new List<Bot>();
 		Stations.Reset();
 		HouseInspector.Reset();
+		PlayerHouse.Reset();
 		BaseStorage.Reset();
 		StorageBase.Reset();
 		global::MineBuddies.Common.Bots.GearWatch.Reset();
@@ -170,12 +171,34 @@ public sealed class BotWorldSystem : ModSystem
 			if (string.IsNullOrWhiteSpace(rename.CurrentName) || string.IsNullOrWhiteSpace(rename.NewName))
 				continue;
 			foreach (var bot in Bots.Concat(dormantBots).Where(bot => bot.Name == rename.CurrentName))
-			{
-				bot.Name = rename.NewName;
-				bot.Avatar.name = rename.NewName;
-				if (bot.Npc is NPC body)
-					body.GivenName = rename.NewName;
-			}
+				Rename(bot, rename.NewName);
+		}
+	}
+
+	static void Rename(Bot bot, string name)
+	{
+		bot.Name = name;
+		bot.Avatar.name = name;
+		if (bot.Npc is NPC body)
+			body.GivenName = name;
+	}
+
+	// The map-bound crew (world save) and each player's crew (player save) are named
+	// from separate pools, so merging them into one world can surface two buddies with
+	// the same name. Keep the player-bound buddy's name (the player may recognise it)
+	// and roll a fresh unused name for the clashing map-bound (or later) buddy.
+	static void ResolveNameCollisions()
+	{
+		var seen = new HashSet<string>();
+		foreach (var bot in Bots.OrderBy(bot => bot.Binding == SaveBinding.Player ? 0 : 1).ThenBy(bot => bot.Id))
+		{
+			if (seen.Add(bot.Name))
+				continue;
+			var taken = AllNames();
+			taken.UnionWith(seen);
+			string fresh = Bot.FreshName(taken, Main.rand, bot.Id);
+			Rename(bot, fresh);
+			seen.Add(fresh);
 		}
 	}
 
@@ -244,6 +267,7 @@ public sealed class BotWorldSystem : ModSystem
 			AdoptRestored(owner);
 			AdjustPool(SaveBinding.Player, owner, Settings.BuddiesPerPlayer);
 		}
+		ResolveNameCollisions();
 		AssignAvatarSlots();
 	}
 

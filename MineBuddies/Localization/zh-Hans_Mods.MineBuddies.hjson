@@ -1,5 +1,9 @@
 Factions.Name0: 伙伴
-UI.BotDied: "{0} 被击败了。"
+
+UI: {
+	BotDied: "{0} 被击败了。"
+	TidyingStorage: 正在整理储物
+}
 
 Upgrade: {
 	Line: "{0} 升级了{1}：{2} → {3}"

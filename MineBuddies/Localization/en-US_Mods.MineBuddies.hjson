@@ -1,5 +1,9 @@
 Factions.Name0: Buddies
-UI.BotDied: "{0} was defeated."
+
+UI: {
+	BotDied: "{0} was defeated."
+	TidyingStorage: Tidying the storage
+}
 
 Upgrade: {
 	Line: "{0} upgraded {1}: {2} → {3}"

@@ -141,9 +141,18 @@ public sealed class Bot
 
 	public static Bot Create(int id, Faction faction, UnifiedRandom rand, System.Collections.Generic.ISet<string> takenNames)
 	{
-		var available = NamePool.Where(candidate => !takenNames.Contains(candidate)).ToArray();
-		string name = available.Length > 0 ? available[rand.Next(available.Length)] : $"{NamePool[rand.Next(NamePool.Length)]}{id}";
+		string name = FreshName(takenNames, rand, id);
 		return new Bot(id, faction.Id, name, Personality.Roll(rand), AvatarFactory.Create(name, faction.Color, rand));
+	}
+
+	// A pool name no one in `taken` already has; once the pool is exhausted, a pool
+	// name suffixed with the bot id (always unique). Used both when rolling a fresh
+	// buddy and when breaking a name clash between the map-bound and player-bound
+	// crews, which are named from separate saves and can arrive sharing a name.
+	public static string FreshName(System.Collections.Generic.ISet<string> taken, UnifiedRandom rand, int id)
+	{
+		var available = NamePool.Where(candidate => !taken.Contains(candidate)).ToArray();
+		return available.Length > 0 ? available[rand.Next(available.Length)] : $"{NamePool[rand.Next(NamePool.Length)]}{id}";
 	}
 
 	string WallDistance() =>

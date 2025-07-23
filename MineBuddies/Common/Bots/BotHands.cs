@@ -120,7 +120,7 @@ public sealed class BotHands
 		// never mine them, so refuse the tile here where every caller funnels through.
 		if (TileQuery.IsDoor(tile))
 			return ToolResult.Unbreakable;
-		if (InOtherBase(tile) || World.ShimmerZone.Contains(tile.X, tile.Y) || !clearSaplings && IsGrowingSapling(tile) || TileQuery.InOcean(tile.X, tile.Y) || !Avatar.lavaImmune && TileQuery.IsSolid(tile) && TileQuery.TouchesLava(tile.X, tile.Y) || HoldsSandOverhead(tile) || TileQuery.SupportsBoulder(tile.X, tile.Y))
+		if (InOtherBase(tile) || Building.PlayerHouse.Protects(tile.X, tile.Y) || World.ShimmerZone.Contains(tile.X, tile.Y) || !clearSaplings && IsGrowingSapling(tile) || TileQuery.InOcean(tile.X, tile.Y) || !Avatar.lavaImmune && TileQuery.IsSolid(tile) && TileQuery.TouchesLava(tile.X, tile.Y) || HoldsSandOverhead(tile) || TileQuery.SupportsBoulder(tile.X, tile.Y))
 			return ToolResult.Unbreakable;
 		var pickaxe = BestPickaxe;
 		if (pickaxe == null)
@@ -322,7 +322,7 @@ public sealed class BotHands
 
 	public bool Place(Item item, Point tile)
 	{
-		if (item == null || item.IsAir || item.createTile < 0 || !Ready || !CanReach(item, tile) || World.ShimmerZone.Contains(tile.X, tile.Y))
+		if (item == null || item.IsAir || item.createTile < 0 || !Ready || !CanReach(item, tile) || World.ShimmerZone.Contains(tile.X, tile.Y) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
 		if (Main.tileSolid[item.createTile] && !Main.tileSolidTop[item.createTile] && (World.Highway.InAnyClearance(tile.X, tile.Y) || World.Hellevator.InAnyShaft(tile.X, tile.Y)))
 			return false;
@@ -342,7 +342,7 @@ public sealed class BotHands
 
 	public bool PlaceWall(Item item, Point tile)
 	{
-		if (item == null || item.IsAir || item.createWall <= WallID.None || !Ready || !CanReach(item, tile))
+		if (item == null || item.IsAir || item.createWall <= WallID.None || !Ready || !CanReach(item, tile) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
 		WorldGen.PlaceWall(tile.X, tile.Y, item.createWall);
 		if (Main.tile[tile.X, tile.Y].WallType != item.createWall)

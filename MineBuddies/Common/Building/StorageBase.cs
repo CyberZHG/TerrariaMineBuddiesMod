@@ -119,6 +119,17 @@ public static class StorageBase
 			|| World.PlayerView.AnyRealPlayerWithin(Center, HomeReachTiles * 16f);
 	}
 
+	// A generous home zone around the world spawn and the storage base. While the
+	// player is inside it, buddies do not need to crowd around them (they potter about
+	// the base instead of trailing), so it is wider than the build-crew's home reach.
+	public const int HomeZoneTiles = 160;
+
+	public static bool WithinHomeZone(Vector2 pos)
+	{
+		var spawn = new Vector2(Main.spawnTileX * 16f, Main.spawnTileY * 16f);
+		return Vector2.Distance(pos, spawn) < HomeZoneTiles * 16f || Vector2.Distance(pos, Center) < HomeZoneTiles * 16f;
+	}
+
 	public static void Save(TagCompound tag)
 	{
 		tag["shelves"] = Shelves;
@@ -192,23 +203,23 @@ public static class StorageBase
 			}
 			// The shelf platform that caps this storey (the top storey is capped by
 			// the ceiling blocks below instead), stood on to build the next storey.
+			// The ground storey's cap doubles as the top of the two doors, so its two
+			// end tiles (directly above each door) are left out — otherwise the door
+			// has no empty tile to swing into and can never open inward.
 			if (storey < Shelves - 1)
 				for (int x = left; x <= right; x++)
+				{
+					if (storey == 0 && (x == left || x == right))
+						continue;
 					yield return new BuildOp(BuildOpKind.Platform, new Point(x, above), BuddyShelfCategory.Misc);
-			// This storey's category signs and chests. They are 2 tiles tall and rest
-			// on the floor below, so their top-left tile is two rows above it. On the
-			// ground storey the furniture is held one tile in from each side so the two
-			// doors have room to swing inward without knocking it off.
-			int fLeft = storey == 0 ? left + 1 : left;
-			int fRight = storey == 0 ? right - 1 : right;
-			yield return new BuildOp(BuildOpKind.Sign, new Point(fLeft, below - 2), category);
-			yield return new BuildOp(BuildOpKind.Sign, new Point(fRight - 1, below - 2), category);
-			for (int x = fLeft + 2; x <= fRight - 3; x += 2)
-				yield return new BuildOp(BuildOpKind.Chest, new Point(x, below - 2), category);
-			// The door sits in the bottom storey's wall gap (3 tiles tall; its top is
-			// three rows above the floor it stands on).
+				}
+			// The ground storey's door + outside walkway + the shared "free" donation
+			// chest are emitted before the interior shelving so the very first chest the
+			// player supplies becomes the donation box rather than a storage shelf.
 			if (storey == 0)
 			{
+				// The door sits in the bottom storey's wall gap (3 tiles tall; its top is
+				// three rows above the floor it stands on).
 				yield return new BuildOp(BuildOpKind.Door, new Point(left - 1, floor - 3), BuddyShelfCategory.Misc);
 				yield return new BuildOp(BuildOpKind.Door, new Point(right + 1, floor - 3), BuddyShelfCategory.Misc);
 				// The outside walkway is level with the interior floor so buddies step
@@ -216,11 +227,26 @@ public static class StorageBase
 				foreach (var (side, originX) in new[] { (-1, left - 2), (1, right + 2) })
 					for (int i = 0; i < OutsidePlatforms; i++)
 						yield return new BuildOp(BuildOpKind.Platform, new Point(originX + side * i, floor), BuddyShelfCategory.Misc);
-				// The free chest + sign stand on the outside walkway (at floor level).
+				// The free chest + sign stand on the outside walkway (at floor level). The
+				// sign sits two tiles toward the base from the 2-wide chest so the two never
+				// overlap (they used to share a column, so whichever placed first blocked the
+				// other and the donation chest was never built).
 				int freeOriginX = FreeChestSide > 0 ? right + OutsidePlatforms : left - 1 - OutsidePlatforms;
 				yield return new BuildOp(BuildOpKind.FreeChest, new Point(freeOriginX, floor - 2), BuddyShelfCategory.Misc);
-				yield return new BuildOp(BuildOpKind.FreeSign, new Point(freeOriginX - Side, floor - 2), BuddyShelfCategory.Misc);
+				yield return new BuildOp(BuildOpKind.FreeSign, new Point(freeOriginX - 2 * FreeChestSide, floor - 2), BuddyShelfCategory.Misc);
 			}
+			// This storey's category signs and chests. They are 2 tiles tall and rest
+			// on the floor below, so their top-left tile is two rows above it. The two
+			// lowest storeys hold their furniture one tile in from each side: the ground
+			// storey so the doors swing inward without knocking it off, and the second
+			// storey because that storey's floor (the cap above) is missing its two end
+			// tiles for the doors, so nothing may rest on those columns.
+			int fLeft = storey <= 1 ? left + 1 : left;
+			int fRight = storey <= 1 ? right - 1 : right;
+			yield return new BuildOp(BuildOpKind.Sign, new Point(fLeft, below - 2), category);
+			yield return new BuildOp(BuildOpKind.Sign, new Point(fRight - 1, below - 2), category);
+			for (int x = fLeft + 2; x <= fRight - 3; x += 2)
+				yield return new BuildOp(BuildOpKind.Chest, new Point(x, below - 2), category);
 		}
 		// The solid top cap.
 		for (int x = left - 1; x <= right + 1; x++)
@@ -303,6 +329,24 @@ public static class StorageBase
 	}
 
 	public static bool IsComplete() => NextMissing() == null;
+
+	// A tile a planned chest/sign/door occupies (its 2-wide, 2-3-tall footprint from
+	// the recorded top-left). Transient placers — the torch lighter especially — check
+	// this so they never squat a furniture spot and keep the sign or chest from going
+	// down there.
+	public static bool IsFurnitureSpot(int x, int y)
+	{
+		foreach (var op in Operations())
+		{
+			if (op.Kind is not (BuildOpKind.Chest or BuildOpKind.FreeChest or BuildOpKind.Sign or BuildOpKind.FreeSign or BuildOpKind.Door))
+				continue;
+			int width = op.Kind == BuildOpKind.Door ? 1 : 2;
+			int height = op.Kind == BuildOpKind.Door ? 3 : 2;
+			if (x >= op.Tile.X && x < op.Tile.X + width && y >= op.Tile.Y && y < op.Tile.Y + height)
+				return true;
+		}
+		return false;
+	}
 
 	public static BuddyShelfCategory CategoryOfChest(Chest chest)
 	{

@@ -100,6 +100,27 @@ public static class BaseStorage
 		.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
 		.FirstOrDefault();
 
+	// The nearest chest with room whose shelf category is one the bot is carrying, so a
+	// store trip heads to the right row instead of the nearest chest regardless of kind.
+	public static Chest ChestWithRoomFor(Faction faction, ISet<BuddyShelfCategory> categories, Vector2 near) => Chests(faction)
+		.Where(chest => chest.item.Any(item => item == null || item.IsAir) && categories.Contains(CategoryOfChest(faction, chest)))
+		.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
+		.FirstOrDefault();
+
+	// The player may drop items straight into the base's shelves, landing in the wrong
+	// category chest. A chest holds a "misplaced" item when it is a category shelf (not
+	// the Misc catch-all) and an item in it does not belong to that shelf's category.
+	public static bool HasMisplaced(Faction faction) => Chests(faction).Any(IsMisfiled(faction));
+
+	public static Chest ChestWithMisplaced(Faction faction, Vector2 near) => Chests(faction)
+		.Where(IsMisfiled(faction))
+		.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
+		.FirstOrDefault();
+
+	static Func<Chest, bool> IsMisfiled(Faction faction) => chest =>
+		CategoryOfChest(faction, chest) is var shelf && shelf != BuddyShelfCategory.Misc
+		&& chest.item.Any(item => item != null && !item.IsAir && CategoryOf(item) != shelf);
+
 	public static Point TileOf(Chest chest) => new(chest.x, chest.y);
 
 	public static Item Deposit(Chest chest, Item incoming)

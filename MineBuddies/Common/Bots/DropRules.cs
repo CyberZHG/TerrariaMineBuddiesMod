@@ -12,7 +12,7 @@ namespace MineBuddies.Common.Bots;
 // nearest player must leave a wide radius and stay gone for a while first.
 public static class DropRules
 {
-	const float PlayerClaimRange = 16f * 26f;
+	const float PlayerClaimRange = 16f * 18f;
 	const float BossClaimRange = 16f * 120f;
 	const uint BossGraceTicks = 30 * 60;
 
