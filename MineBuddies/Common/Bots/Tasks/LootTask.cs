@@ -104,6 +104,9 @@ public sealed class LootTask : BotTask
 
 	bool ShouldCarryHome(Chest chest) =>
 		chest.item.All(item => item == null || item.IsAir)
+		// Never carry the donation chest home — buddies empty it (using what the player
+		// dropped in) but leave the container standing, or it just gets rebuilt forever.
+		&& !Building.StorageBase.IsDonationChest(chest.x, chest.y)
 		&& Inventory.UsedSlots(Avatar) < Inventory.MainSlotCount
 		&& Bot.Hands.BestPickaxe != null;
 
@@ -181,7 +184,10 @@ public sealed class LootTask : BotTask
 	int WalkCost(Chest chest) => System.Math.Abs(chest.x - Bot.CenterTile.X) + ClimbCostFactor * System.Math.Abs(chest.y - Bot.CenterTile.Y);
 
 	int NearestLootable(FactionKnowledge knowledge) => knowledge.CollectableChests
-		.Where(index => IsLootable(Main.chest[index]))
+		// Skip the donation chest here: emptying it never removes it (we leave the
+		// container standing), so opportunistic looting would re-pick the empty box every
+		// tick. Buddies still take a specifically-needed item from it via WantedChest.
+		.Where(index => IsLootable(Main.chest[index]) && !Building.StorageBase.IsDonationChest(Main.chest[index].x, Main.chest[index].y))
 		.Select(index => (index, distance: Vector2.Distance(Bot.Center, new Point(Main.chest[index].x, Main.chest[index].y).ToWorldCoordinates())))
 		.Where(candidate => candidate.distance < MaxTravel)
 		.OrderBy(candidate => candidate.distance)

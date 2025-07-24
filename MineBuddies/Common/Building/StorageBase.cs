@@ -139,7 +139,10 @@ public static class StorageBase
 	public static void Load(TagCompound tag)
 	{
 		if (tag.ContainsKey("shelves"))
-			Shelves = tag.GetInt("shelves");
+			// Never below one shelf per category — an older save (or a base built before a
+			// category was added) could hold fewer, leaving some item kinds no home. Clamp
+			// up so the base grows to a shelf for every category.
+			Shelves = System.Math.Max(tag.GetInt("shelves"), RowCategories.Length);
 		if (tag.ContainsKey("freeSide"))
 			FreeChestSide = tag.GetInt("freeSide");
 	}
@@ -330,18 +333,32 @@ public static class StorageBase
 
 	public static bool IsComplete() => NextMissing() == null;
 
-	// A tile a planned chest/sign/door occupies (its 2-wide, 2-3-tall footprint from
-	// the recorded top-left). Transient placers — the torch lighter especially — check
-	// this so they never squat a furniture spot and keep the sign or chest from going
-	// down there.
-	public static bool IsFurnitureSpot(int x, int y)
+	// The free/donation chest sits on the outside walkway, deliberately outside the
+	// interior `Contains` region so it is never treated as storage (never stored into or
+	// tidied). But that also left it unprotected from the chest-looter, which emptied it
+	// and carried the container home on a loop — so it never stayed placed. This marks its
+	// 2x2 footprint so the looter leaves the container standing (it may still take the
+	// items the player donated into it).
+	public static bool IsDonationChest(int x, int y)
+	{
+		int freeOriginX = FreeChestSide > 0 ? InteriorRight + OutsidePlatforms : InteriorLeft - 1 - OutsidePlatforms;
+		return x >= freeOriginX && x <= freeOriginX + 1 && y >= FloorRow - 2 && y <= FloorRow - 1;
+	}
+
+	// A tile a planned foreground piece occupies — a platform, block, or a chest/sign/
+	// door footprint (background walls excluded, a torch does not block those). Transient
+	// placers, the torch lighter especially, check this so they never squat a build spot
+	// and keep a platform or furniture from going down there. A spot that is already built
+	// holds a tile, so the torch lighter's own "empty tile only" test skips it anyway —
+	// this guards the still-empty reserved spots.
+	public static bool IsReservedSpot(int x, int y)
 	{
 		foreach (var op in Operations())
 		{
-			if (op.Kind is not (BuildOpKind.Chest or BuildOpKind.FreeChest or BuildOpKind.Sign or BuildOpKind.FreeSign or BuildOpKind.Door))
+			if (op.Kind == BuildOpKind.Wall)
 				continue;
-			int width = op.Kind == BuildOpKind.Door ? 1 : 2;
-			int height = op.Kind == BuildOpKind.Door ? 3 : 2;
+			int width = op.Kind == BuildOpKind.Door ? 1 : op.Kind is BuildOpKind.Chest or BuildOpKind.FreeChest or BuildOpKind.Sign or BuildOpKind.FreeSign ? 2 : 1;
+			int height = op.Kind == BuildOpKind.Door ? 3 : op.Kind is BuildOpKind.Chest or BuildOpKind.FreeChest or BuildOpKind.Sign or BuildOpKind.FreeSign ? 2 : 1;
 			if (x >= op.Tile.X && x < op.Tile.X + width && y >= op.Tile.Y && y < op.Tile.Y + height)
 				return true;
 		}

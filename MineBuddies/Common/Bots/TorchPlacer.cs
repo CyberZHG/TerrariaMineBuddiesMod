@@ -35,9 +35,10 @@ public static class TorchPlacer
 		foreach (var offset in CandidateOffsets)
 		{
 			var spot = new Point(center.X + offset.X, center.Y + offset.Y);
-			// Never light a tile a storage sign/chest/door is planned to occupy — a torch
-			// there blocks the furniture from going down (and gets dug up again later).
-			if (Building.StorageBase.IsFurnitureSpot(spot.X, spot.Y))
+			// Never light a tile a storage piece (platform, block, or furniture) is planned
+			// to occupy — a torch there blocks the piece from going down (and gets dug up
+			// again later).
+			if (Building.StorageBase.IsReservedSpot(spot.X, spot.Y))
 				continue;
 			if (!Main.tile[spot.X, spot.Y].HasTile && bot.Hands.Place(torch, spot))
 			{

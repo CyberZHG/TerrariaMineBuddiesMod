@@ -305,7 +305,11 @@ public sealed class StorageBuildTask : BotTask
 			Bot.Hands.Chop(op.Tile);
 			return true;
 		}
-		if (Main.tileFrameImportant[tile.TileType])
+		// A torch (or a loose platform) squatting a block/platform spot keeps the piece
+		// from going down — dig that clutter out. Other framed tiles (containers, the
+		// frame itself) are left for the give-up logic, never destroyed.
+		bool clutter = tile.TileType is TileID.Torches or TileID.Platforms;
+		if (Main.tileFrameImportant[tile.TileType] && !clutter)
 			return false;
 		Bot.Hands.Dig(op.Tile);
 		return true;
@@ -334,9 +338,12 @@ public sealed class StorageBuildTask : BotTask
 				if (!tile.HasTile)
 					continue;
 				// Clutter standing in a chest/sign/door's own cells keeps it from going
-				// down: besides natural blocks, clear a torch or a platform the lighting
-				// or build left there. Containers and the frame itself are left alone.
-				bool clutter = tile.TileType is TileID.Torches or TileID.Platforms;
+				// down: besides natural blocks, clear a torch, a platform, or a sign that
+				// the lighting or an earlier (mispositioned) layout left there — e.g. the
+				// legacy free sign sitting in the donation chest's column, which blocked the
+				// chest from ever going down. Interior chests never overlap a category sign,
+				// so this only clears a stray one; containers and the frame are left alone.
+				bool clutter = tile.TileType is TileID.Torches or TileID.Platforms or TileID.Signs;
 				if (Main.tileFrameImportant[tile.TileType] && !clutter)
 					continue;
 				if (TileQuery.IsChoppableTree(tile.TileType))
