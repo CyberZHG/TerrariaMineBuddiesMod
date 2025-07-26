@@ -49,11 +49,11 @@ public static class PathFinder
 	public const int BaseJumpRise = 5;
 	public const int BaseLeapReach = 6;
 	const int SwimmableLiquid = 64;
-	const double TickBudgetMilliseconds = 3.0;
+	const double TickBudgetMilliseconds = 2.0;
 	const double SliceMilliseconds = 1.0;
 
 	static uint budgetTick;
-	static long tickDeadline;
+	static long spentThisTick;
 
 	static long Ticks(double milliseconds) => (long)(milliseconds * Stopwatch.Frequency / 1000.0);
 
@@ -62,7 +62,20 @@ public static class PathFinder
 		if (budgetTick == Main.GameUpdateCount)
 			return;
 		budgetTick = Main.GameUpdateCount;
-		tickDeadline = Stopwatch.GetTimestamp() + Ticks(TickBudgetMilliseconds);
+		spentThisTick = 0;
+	}
+
+	static long Remaining => Ticks(TickBudgetMilliseconds) - spentThisTick;
+
+	// Charge a search only for the time it actually spends stepping, not the wall-clock
+	// gap since the tick's first search — otherwise other bots' AI between searches ate
+	// the budget and long routes starved (waited hundreds of ticks).
+	static bool StepTimed(PathSearch search, long slice)
+	{
+		long began = Stopwatch.GetTimestamp();
+		bool done = search.Step(began + slice);
+		spentThisTick += Stopwatch.GetTimestamp() - began;
+		return done;
 	}
 
 	public static bool HasBudget
@@ -70,7 +83,7 @@ public static class PathFinder
 		get
 		{
 			StartBudgetTick();
-			return Stopwatch.GetTimestamp() < tickDeadline;
+			return Remaining > 0;
 		}
 	}
 
@@ -89,16 +102,16 @@ public static class PathFinder
 		waiting.RemoveAll(other => other.IsDone || Main.GameUpdateCount - other.PolledAt > ForgetWaitingTicks);
 		int ahead = waiting.IndexOf(search);
 		long reserved = (ahead < 0 ? waiting.Count : ahead) * Ticks(SliceMilliseconds);
-		long now = Stopwatch.GetTimestamp();
 		search.PolledAt = Main.GameUpdateCount;
-		if (now + reserved >= tickDeadline)
+		long available = Remaining - reserved;
+		if (available <= 0)
 		{
 			if (ahead < 0)
 				waiting.Add(search);
 			return false;
 		}
 		waiting.Remove(search);
-		return search.Step(Math.Min(tickDeadline - reserved, now + Ticks(SliceMilliseconds)));
+		return StepTimed(search, Math.Min(available, Ticks(SliceMilliseconds)));
 	}
 
 	public static Point FeetOf(Entity body)
@@ -203,10 +216,8 @@ public static class PathFinder
 			if (!TileQuery.CanStandOn(tileX, supportRow))
 				continue;
 			int hang = side != 0 ? side : tileX == ledge.X ? -1 : 1;
-			if (!HangRoom(tileX + hang, supportRow, hang))
-				continue;
 			var hold = new Vector2(tileX * 16f + (hang > 0 ? 16f : 0f), supportRow * 16f + 8f);
-			if (Vector2.Distance(origin, hold) > reach * 16f)
+			if (Vector2.DistanceSquared(origin, hold) > reach * reach * 256f || !HangRoom(tileX + hang, supportRow, hang))
 				continue;
 			if (Collision.CanHitLine(origin, 1, 1, hold + new Vector2(hang * 4f, 0f), 1, 1))
 				return hold;
