@@ -51,6 +51,9 @@ public sealed class Bot
 	public string OwnerPlayerName { get; set; } = "";
 	public int FollowPlayer { get; set; } = -1;
 	public int FollowDistanceTiles { get; set; } = 10;
+	// Where this buddy holds position under a Hold order; kept across death so it walks
+	// back to the farming spot after respawning. Null when not holding.
+	public Vector2? HoldAnchor { get; set; }
 	public Player Avatar { get; }
 	public BotMotor Motor { get; }
 	public BotGrapple Grapple { get; }
@@ -202,6 +205,8 @@ public sealed class Bot
 			tag["outpostX"] = bed.X;
 			tag["outpostY"] = bed.Y;
 		}
+		if (HoldAnchor is Vector2 hold)
+			tag["holdAnchor"] = hold;
 		return tag;
 	}
 
@@ -221,6 +226,8 @@ public sealed class Bot
 			bot.SavedFeetPosition = tag.Get<Vector2>("feet");
 		if (tag.ContainsKey("outpostX"))
 			bot.OutpostBed = new Point(tag.GetInt("outpostX"), tag.GetInt("outpostY"));
+		if (tag.ContainsKey("holdAnchor"))
+			bot.HoldAnchor = tag.Get<Vector2>("holdAnchor");
 		return bot;
 	}
 }

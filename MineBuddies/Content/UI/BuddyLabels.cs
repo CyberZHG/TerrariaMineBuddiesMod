@@ -9,7 +9,7 @@ using Terraria.UI;
 
 namespace MineBuddies.Content.UI;
 
-// Draws each buddy's name above its head (R2 lets you rename them). Gated by the
+// Draws each buddy's name above its head (you can rename them). Gated by the
 // ShowBuddyNames config. Works everywhere: the host and single player read the
 // live roster; a multiplayer client falls back to the synced avatar's name.
 public sealed class BuddyLabels : ModSystem

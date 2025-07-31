@@ -12,7 +12,22 @@ public sealed class ShrineGuard : GlobalTile
 	static int botActing;
 	static int bulbAllowed;
 
-	public static IDisposable BotActing() => new Scope(() => botActing++, () => botActing--);
+	// True while a buddy is running its own update (set by BotBrain.Tick). Guards the
+	// Plantera bulb against bot mining and tells TileSync to ship the bot's tile edits
+	// to multiplayer clients.
+	public static bool IsBotActing => botActing > 0;
+
+	// Non-allocating scope entered once around each buddy's brain tick.
+	public static BotActionScope ActAsBot()
+	{
+		botActing++;
+		return default;
+	}
+
+	public readonly struct BotActionScope : IDisposable
+	{
+		public void Dispose() => botActing--;
+	}
 
 	public static IDisposable AllowBulb() => new Scope(() => bulbAllowed++, () => bulbAllowed--);
 

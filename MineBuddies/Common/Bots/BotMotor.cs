@@ -298,7 +298,21 @@ public sealed class BotMotor
 		int moveDirection = 0;
 		bool wantsJump = false;
 		int jumpHoldTicks = JumpHoldTicks;
-		if (ClimbingStraightUp)
+		if (airTarget is Vector2 aim && CanFly)
+		{
+			// A winged buddy flies at an airborne target instead of standing under it:
+			// close the horizontal gap and beat the wings while the target is overhead.
+			var gap = aim - npc.Center;
+			moveDirection = Math.Abs(gap.X) > AirStrikeSlack ? Math.Sign(gap.X) : 0;
+			if (gap.Y < -AirStrikeSlack)
+			{
+				RequestFlight(AirStrikeLiftTicks);
+				wantsJump = true;
+			}
+			HasArrived = gap.Length() < AirStrikeSlack * 2f;
+			TrackProgress(npc);
+		}
+		else if (ClimbingStraightUp)
 			ClimbUpStep(npc, ref moveDirection, ref wantsJump, ref jumpHoldTicks);
 		else if (destination is Vector2 tunnelGoal && Tunneling)
 			TunnelStep(npc, tunnelGoal, ref moveDirection, ref wantsJump, ref jumpHoldTicks);
@@ -329,6 +343,7 @@ public sealed class BotMotor
 				TileToDig = ceiling;
 		}
 
+		airTarget = null;
 		Run(npc, moveDirection);
 		Jump(npc, wantsJump, jumpHoldTicks);
 		if (flightTicks > 0)
@@ -649,7 +664,12 @@ public sealed class BotMotor
 			return;
 		if (PathFinder.RemovableBlockerOnTop(tile.X, tile.Y, Abilities().CanChop) is not Point blocker)
 		{
-			bot.Hands.Dig(tile);
+			if (bot.Hands.Dig(tile) == ToolResult.Unbreakable && !DangerSpots.DigRefused(tile.X, tile.Y))
+			{
+				DangerSpots.RefuseDig(tile);
+				BotDiagnostics.Log(bot, $"cannot dig {TileQuery.TypeAt(tile)} at {tile}, routing around it");
+				follower.Invalidate();
+			}
 			return;
 		}
 		bool chop = Main.tileAxe[TileQuery.TypeAt(blocker)];
@@ -708,6 +728,7 @@ public sealed class BotMotor
 			BotDiagnostics.Log(bot, longRoute.Planned);
 			longRoute.ClearPlanned();
 		}
+		follower.StartsHanging = bot.Grapple.IsAttached && npc.velocity.Y == 0f;
 		var intent = follower.Follow(npc, leg ?? target, leg == null ? arriveRadius : LegRadius, abilities);
 		if (leg == null && follower.HasNoRoute)
 			needsWholeRoute = true;
@@ -855,7 +876,7 @@ public sealed class BotMotor
 			gear = new NavigationAbilities(pickPower, pickPower > 0, bot.Hands.BridgeMaterialCount() >= ScarceBridgeMaterial, false, bot.Hands.HasRope,
 				flyRise > 0 ? WingedSafeFall : 0, HasTempleKey, singleRise + (extraJump ? ExtraJumpRise : 0), flyRise, bot.Grapple.HookReachTiles, bot.Hands.HasAxe, singleRise, LeapReach(extraJump, flyRise));
 		}
-		bool noPlacing = PlacementForbidden || World.SkyArena.FightingOn(bot);
+		bool noPlacing = PlacementForbidden || Systems.BuddyOrders.NoPlace || World.SkyArena.FightingOn(bot);
 		// On the surface buddies walk, jump and hook instead of building their way
 		// up; block/rope/platform scaffolding there is reserved for tasks that
 		// explicitly ask for it (escaping a hazard, building the base). Underground
@@ -865,7 +886,7 @@ public sealed class BotMotor
 		bool canRope = gear.CanRope && !noPlacing && mayScaffold;
 		return gear with
 		{
-			CanDig = gear.CanDig && (DiggingAllowed || Tunneling),
+			CanDig = gear.CanDig && (DiggingAllowed || Tunneling) && !Systems.BuddyOrders.NoDig,
 			CanRope = canRope,
 			HookReach = AlongCorridor ? 0 : gear.HookReach,
 			CanBridge = gear.CanBridge && !noPlacing && mayScaffold,
@@ -1368,6 +1389,13 @@ public sealed class BotMotor
 	public bool CanFly => FlightTicks > 0;
 
 	public void RequestFlight(int ticks) => flightTicks = Math.Max(flightTicks, ticks);
+
+	Vector2? airTarget;
+	const float AirStrikeSlack = 12f;
+	const int AirStrikeLiftTicks = 4;
+
+	// Asked for by the combat layer: fly up and strike an airborne target this tick.
+	public void AirStrike(Vector2 point) => airTarget = point;
 
 	bool extraJumpReady;
 	bool sprinting;

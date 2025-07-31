@@ -15,7 +15,7 @@ public sealed class VanillaHooks : ModSystem
 	public override void Load()
 	{
 		// Enemies see and hit the buddies (and bosses stay alive while the player
-		// is dead, R21), but spawns and town-NPC housing deliberately key off the
+		// is dead), but spawns and town-NPC housing deliberately key off the
 		// real player only — so the monster-spawn and town-NPC hooks are left off.
 		On_NPC.AI += LetHostilesTargetBots;
 		On_NPC.CheckActive += KeepNpcsNearBotsActive;
@@ -36,26 +36,44 @@ public sealed class VanillaHooks : ModSystem
 
 	static void UpdateAvatarProjectiles(On_Projectile.orig_Update orig, Projectile self, int i)
 	{
-		if (!BotWorldSystem.IsRunning || self.owner < FirstAvatarSlot || self.owner >= Main.maxPlayers)
+		// On the host the avatars live in Main.player and AvatarPresence covers them;
+		// on a client we parked each avatar in its slot ourselves, so keep its minions
+		// and pets alive the same way (they'd otherwise despawn with no live owner).
+		bool hostOwned = BotWorldSystem.IsRunning && self.owner >= FirstAvatarSlot && self.owner < Main.maxPlayers;
+		bool clientOwned = !BotWorldSystem.IsRunning && BuddyNet.HasClientAvatar(self.owner);
+		if (!hostOwned && !clientOwned)
 		{
 			orig(self, i);
 			return;
 		}
-		int localPlayer = Main.myPlayer;
 		using (Perf.Measure(PerfSection.VanillaHooks))
-		using (AvatarPresence.Enter())
 		{
-			Main.myPlayer = self.owner;
-			try
+			if (hostOwned)
 			{
-				orig(self, i);
-				if (self.active && self.minion && !Main.player[self.owner].dead)
-					self.timeLeft = MinionKeepAliveTicks;
+				using var presence = AvatarPresence.Enter();
+				RunAvatarProjectile(orig, self, i);
 			}
-			finally
+			else
 			{
-				Main.myPlayer = localPlayer;
+				using var presence = new BuddyNet.ClientPresence(self.owner);
+				RunAvatarProjectile(orig, self, i);
 			}
+		}
+	}
+
+	static void RunAvatarProjectile(On_Projectile.orig_Update orig, Projectile self, int i)
+	{
+		int localPlayer = Main.myPlayer;
+		Main.myPlayer = self.owner;
+		try
+		{
+			orig(self, i);
+			if (self.active && self.minion && !Main.player[self.owner].dead)
+				self.timeLeft = MinionKeepAliveTicks;
+		}
+		finally
+		{
+			Main.myPlayer = localPlayer;
 		}
 	}
 
@@ -135,23 +153,39 @@ public sealed class VanillaHooks : ModSystem
 		var shown = BotWorldSystem.Bots.Where(bot => bot.IsAlive && visibleAvatars.Contains(bot.Avatar)).ToList();
 		StabRenderer.Draw(shown);
 		FishingRenderer.DrawHost(shown);
+		GrappleRenderer.Draw(shown
+			.Where(bot => bot.Grapple.IsAttached && bot.Grapple.Anchor is { })
+			.Select(bot => (bot.Center, bot.Grapple.Anchor.Value, bot.Grapple.HookProjectile)));
 	}
 
 	// On a multiplayer client there is no Bot/avatar roster — only the synced NPC
 	// bodies and the appearance/pose packets. We rebuild a lightweight avatar per
 	// body from BuddyNet and draw it over the body.
+	const float ClientToolReach = 16f * 5f;
+	static readonly List<StabRenderer.Target> clientStabs = new();
+	static readonly List<(Vector2 center, Vector2 anchor, int hook)> clientHooks = new();
+
 	static void DrawClientAvatars()
 	{
 		var view = new Rectangle((int)Main.screenPosition.X - 64, (int)Main.screenPosition.Y - 64, Main.screenWidth + 128, Main.screenHeight + 128);
 		visibleAvatars.Clear();
+		clientStabs.Clear();
+		clientHooks.Clear();
 		foreach (var npc in Main.npc)
 		{
 			if (!npc.active || npc.ModNPC is not Content.NPCs.BotNPC body || body.BotId < 0)
 				continue;
 			if (!view.Intersects(npc.Hitbox) || !BuddyNet.ClientAvatars.TryGetValue(body.BotId, out var avatar))
 				continue;
-			PoseClientAvatar(avatar, npc);
+			PoseClientAvatar(avatar, npc, body.BotId);
 			visibleAvatars.Add(avatar);
+			// No exact aim target is synced, so throw the yoyo along the aim (the
+			// unreachable target forces StabRenderer's fallback throw) and beam a held
+			// drill a fixed reach along the aim direction.
+			var aim = BuddyNet.ClientAim(body.BotId).ToRotationVector2();
+			clientStabs.Add(new StabRenderer.Target(avatar, npc.Center, aim, new Vector2(float.MaxValue), npc.Center + aim * ClientToolReach));
+			if (BuddyNet.ClientGrapples.TryGetValue(body.BotId, out var grapple))
+				clientHooks.Add((npc.Center, npc.Center + grapple.offset, grapple.hook));
 		}
 		if (visibleAvatars.Count == 0)
 			return;
@@ -160,10 +194,12 @@ public sealed class VanillaHooks : ModSystem
 		Main.PlayerRenderer.DrawPlayers(Main.Camera, visibleAvatars);
 		foreach (var avatar in visibleAvatars)
 			avatar.active = false;
+		StabRenderer.DrawTargets(clientStabs);
 		FishingRenderer.DrawClient();
+		GrappleRenderer.Draw(clientHooks);
 	}
 
-	static void PoseClientAvatar(Player avatar, NPC body)
+	static void PoseClientAvatar(Player avatar, NPC body, int botId)
 	{
 		avatar.position = body.position + new Vector2((body.width - avatar.width) / 2f, body.height - avatar.height);
 		avatar.velocity = body.velocity;
@@ -171,7 +207,21 @@ public sealed class VanillaHooks : ModSystem
 		try
 		{
 			avatar.ResetEffects();
+			// Mirror the host's per-tick avatar prep (BotHands.Animate): pose the
+			// use-style arm with the synced item rotation set first (so held-out guns
+			// and bows aim), then frame the body, then re-assert the rotation since
+			// PlayerFrame can clear it.
+			var held = avatar.inventory[avatar.selectedItem];
+			bool using_ = avatar.itemAnimation > 0 && held is { IsAir: false };
+			float rotation = BuddyNet.ClientItemRotation(botId);
+			if (using_)
+			{
+				avatar.itemRotation = rotation;
+				avatar.ItemCheck_ApplyUseStyle(0f, held, Item.GetDrawHitbox(held.type, avatar));
+			}
 			avatar.PlayerFrame();
+			if (using_)
+				avatar.itemRotation = rotation;
 		}
 		catch
 		{

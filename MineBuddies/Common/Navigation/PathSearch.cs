@@ -22,8 +22,8 @@ public sealed class PathSearch
 	const float BridgeCost = 4f;
 	const float HazardPenalty = 60f;
 	const float LooseSandPenalty = 15f;
-	const float PillarCost = 16f;
-	const float PillarCostPerTile = 4f;
+	const float PillarCost = 8f;
+	const float PillarCostPerTile = 3f;
 	const int MaxPillar = 30;
 	const float SwimCost = 2f;
 	const int ClockCheckInterval = 16;
@@ -78,9 +78,10 @@ public sealed class PathSearch
 	float bestHeuristic;
 	int expanded;
 
-	public PathSearch(Point start, NavigationAbilities abilities, Func<Point, bool> isGoal, Func<Point, float> heuristic, ISet<(Point from, Point to)> forbiddenSteps, int maxExpanded, int searchRadius)
+	public PathSearch(Point start, NavigationAbilities abilities, Func<Point, bool> isGoal, Func<Point, float> heuristic, ISet<(Point from, Point to)> forbiddenSteps, int maxExpanded, int searchRadius, bool startsHanging = false)
 	{
 		this.start = start;
+		this.startsHanging = startsHanging;
 		this.abilities = abilities;
 		this.isGoal = isGoal;
 		this.heuristic = heuristic;
@@ -98,6 +99,11 @@ public sealed class PathSearch
 		best = start;
 		bestHeuristic = heuristic(start);
 	}
+
+	// True when the buddy began the search hanging from a grappling hook: the start
+	// node is then expanded as a hook-hang so the first move off the hook is planned
+	// correctly instead of assuming it stands on the ground.
+	readonly bool startsHanging;
 
 	PathResult result;
 
@@ -210,7 +216,7 @@ public sealed class PathSearch
 		}
 		edges.Clear();
 		bool arrived = cameFrom.TryGetValue(current, out var arrival);
-		Expand(current, arrived && arrival.kind == MoveKind.Bridge, arrived && arrival.kind == MoveKind.HookHang);
+		Expand(current, arrived && arrival.kind == MoveKind.Bridge, arrived ? arrival.kind == MoveKind.HookHang : startsHanging && current == start);
 		float here = costSoFar[current];
 		foreach (var edge in edges)
 		{
@@ -421,7 +427,8 @@ public sealed class PathSearch
 		{
 			if (Supported(x + direction, y) || !BodyClear(x + direction, y) || !BodyClear(x, arc) || PlatformInArc(x, y) || PlatformInArc(x + direction, y))
 				continue;
-			for (int dx = 2; dx <= reach; dx++)
+			int reachThisWay = RunUpReach(x, y, direction, reach);
+			for (int dx = 2; dx <= reachThisWay; dx++)
 			{
 				int nx = x + direction * dx;
 				if (!BodyClear(nx, arc) || RopeInArc(nx, arc) || PlatformInArc(nx, y))
@@ -435,6 +442,20 @@ public sealed class PathSearch
 				}
 			}
 		}
+	}
+
+	const int FullRunUpTiles = 10;
+
+	// A buddy that has flat ground to build up speed before the edge leaps farther than
+	// one starting from a standstill, so the reach scales from a short standing hop up to
+	// the full leap over FullRunUpTiles of clear run-up.
+	int RunUpReach(int x, int y, int direction, int reach)
+	{
+		int standing = Math.Min(reach, PathFinder.BaseLeapReach + abilities.FlyRise * 2 / 3);
+		int runUp = 0;
+		while (runUp < FullRunUpTiles && Supported(x - direction * (runUp + 1), y) && BodyClear(x - direction * (runUp + 1), y))
+			runUp++;
+		return standing + (reach - standing) * runUp / FullRunUpTiles;
 	}
 
 	bool PlatformInArc(int x, int y)
@@ -495,6 +516,8 @@ public sealed class PathSearch
 		AddHookEdges(x, y);
 		AddHangEdges(x, y, x - HookColumnSpan, x + HookColumnSpan, y + 2);
 		AddJumpEdges(x, y, PathFinder.BaseJumpRise);
+		if (abilities.FlyRise > 0)
+			AddFlyEdges(x, y);
 		if (DropLanding(x, y + 1, abilities.MaxFall) is Point landing)
 			edges.Add(new Edge(landing, MoveKind.Drop, 1f + (landing.Y - y) * 0.3f));
 	}
@@ -601,8 +624,18 @@ public sealed class PathSearch
 		if (solids == 0 || Hazardous(to.X, to.Y) || Hazardous(to.X + 1, to.Y))
 			return;
 		var landing = Supported(to.X, to.Y) ? to : FallAfterDigging(to);
-		if (landing is Point destination)
+		if (landing is Point destination && (destination.Y >= from.Y || SupportedOutsideBody(destination, from)))
 			edges.Add(new Edge(destination, MoveKind.Dig, 1f + solids * DigCostPerTile + (destination.Y - to.Y) * 0.3f + (loosensSand ? LooseSandPenalty : 0f)));
+	}
+
+	// A dig that climbs above where the buddy stands only pays off if the new footing is
+	// held up by a tile outside the buddy's own body column; otherwise it would be
+	// "standing" on tiles its body occupies and fall straight back down.
+	static bool SupportedOutsideBody(Point feet, Point body)
+	{
+		int row = feet.Y + 1;
+		bool insideBody(int column) => column >= body.X && column <= body.X + 1 && row >= body.Y - 2 && row <= body.Y;
+		return TileQuery.CanStandOn(feet.X, row) && !insideBody(feet.X) || TileQuery.CanStandOn(feet.X + 1, row) && !insideBody(feet.X + 1);
 	}
 
 	bool CountDiggable(int x, int y, ref int solids, ref bool loosensSand)
@@ -733,6 +766,7 @@ public sealed class PathSearch
 		int tileType = Main.tile[x, y].TileType;
 		return !Main.tileFrameImportant[tileType]
 			&& !HouseInspector.IsProtected(x, y)
+			&& !DangerSpots.DigRefused(x, y)
 			&& !TileQuery.SupportsShrine(x, y)
 			&& !TileQuery.SupportsBoulder(x, y)
 			&& PickRequirement.MinimumPick(tileType, x, y) <= abilities.PickPower

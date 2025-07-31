@@ -6,9 +6,9 @@ namespace MineBuddies.Common.Bots.Tasks;
 
 // Uses the magic mirror to return to the shared spawn (buddies never teleport
 // back out to the player — they walk). Covers three cases:
-//   R16: inventory is full and there is no boss fight — go home to offload.
-//   R19: the followed player has died and no monsters are left — regroup home.
-//   R10: the player mirrored back to spawn and left us behind — follow by mirror.
+//   Inventory is full and there is no boss fight — go home to offload.
+//   The followed player has died and no monsters are left — regroup home.
+//   The player mirrored back to spawn and left us behind — follow by mirror.
 public sealed class RecallHomeTask : BotTask
 {
 	public RecallHomeTask(Bot bot) : base(bot)
@@ -67,7 +67,7 @@ public sealed class RecallHomeTask : BotTask
 
 	public override void Tick()
 	{
-		// Grab anything useful right here first (R10), then mirror home.
+		// Grab anything useful right here first, then mirror home.
 		Bot.Hands.CollectNearbyItems();
 		if (NearbyUsefulDrop())
 		{

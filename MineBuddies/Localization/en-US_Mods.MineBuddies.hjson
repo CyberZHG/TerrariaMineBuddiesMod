@@ -5,6 +5,12 @@ UI: {
 	TidyingStorage: Tidying the storage
 }
 
+Keybinds: {
+	CycleBuddyMode.DisplayName: "Buddies: toggle hold position"
+	ToggleBuddyDigging.DisplayName: "Buddies: toggle digging"
+	ToggleBuddyPlacing.DisplayName: "Buddies: toggle placing"
+}
+
 Upgrade: {
 	Line: "{0} upgraded {1}: {2} → {3}"
 	None: (none)
@@ -45,6 +51,15 @@ Storage: {
 }
 
 Configs: {
+	BuddyClientConfig: {
+		DisplayName: Mine Buddies (Display)
+
+		ShowOrderStrip: {
+			Label: Show the on-screen order strip
+			Tooltip: Show the clickable buddy-order buttons at the bottom-left while the inventory is open. Keybinds, the /buddies command and the right-click inspector work either way.
+		}
+	}
+
 	BuddyConfig: {
 		DisplayName: Mine Buddies
 

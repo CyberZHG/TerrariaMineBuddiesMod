@@ -2,7 +2,7 @@ using Terraria;
 
 namespace MineBuddies.Common.Bots;
 
-// R17: the storage base is shared, so only one buddy at a time leaves to craft an
+// The storage base is shared, so only one buddy at a time leaves to craft an
 // upgrade back home (and only when there is more than one buddy to spare).
 public static class UpgradeTrips
 {

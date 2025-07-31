@@ -16,7 +16,7 @@ public static class Kit
 	public static List<Item> ItemsToStore(Bot bot)
 	{
 		var avatar = bot.Avatar;
-		// One of every role the buddy must always carry (R3/R15): the better one of
+		// One of every role the buddy must always carry: the better one of
 		// each kind stays, lower-tier duplicates fall through to storage below.
 		var essentials = new HashSet<Item>
 		{

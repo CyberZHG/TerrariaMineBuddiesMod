@@ -20,6 +20,8 @@ public sealed class BotBrain
 
 	readonly Bot bot;
 	readonly BotTask[] tasks;
+	readonly Tasks.FollowTask followTask;
+	readonly Tasks.HoldTask holdTask;
 	BotTask current;
 	int reconsiderTimer;
 	uint committedUntil;
@@ -34,6 +36,8 @@ public sealed class BotBrain
 	public BotBrain(Bot bot)
 	{
 		this.bot = bot;
+		followTask = new FollowTask(bot);
+		holdTask = new HoldTask(bot);
 		tasks = new BotTask[]
 		{
 			new EscapeTask(bot),
@@ -60,7 +64,7 @@ public sealed class BotBrain
 			new TidyCampTask(bot),
 			new PlantTreesTask(bot),
 			new RecallHomeTask(bot),
-			new FollowTask(bot),
+			followTask,
 			new IdleTask(bot)
 		};
 		reconsiderTimer = bot.Id % ReconsiderInterval;
@@ -93,6 +97,9 @@ public sealed class BotBrain
 
 	public void Tick(NPC body)
 	{
+		// Mark the whole brain tick as bot action: the Plantera-bulb guard keys off it,
+		// and on a server it tells TileSync to broadcast every tile this buddy edits.
+		using var _acting = World.ShrineGuard.ActAsBot();
 		using (Probes.Measure("Vitals"))
 			bot.Vitals.Tick(body);
 		if (!bot.IsAlive)
@@ -117,7 +124,19 @@ public sealed class BotBrain
 		}
 		using (Probes.Measure("Watchdog"))
 			bot.Watchdog.Tick();
-		if ((--reconsiderTimer <= 0 || current == null || current.IsFinished) && !TryReconsider())
+		// A Hold order from the player overrides autonomy and stops the buddy where it
+		// is; Normal keeps the usual task selection. Reflex combat below still runs, so
+		// a held buddy defends itself.
+		if (Systems.BuddyOrders.Mode == Systems.OrderMode.Hold)
+		{
+			if (current != holdTask)
+			{
+				current?.Stop();
+				current = holdTask;
+				current.Start();
+			}
+		}
+		else if ((--reconsiderTimer <= 0 || current == null || current.IsFinished) && !TryReconsider())
 			reconsiderTimer = 1;
 		if (current is { IsFinished: false })
 			using (Probes.Measure(current.ProbeLabel))

@@ -211,7 +211,7 @@ public sealed class BuddyInspectorSystem : ModSystem
 		int gridW = cols * pitch;
 		int panelW = gridW + pad * 2;
 		int equipRows = 2; // armour/accessory row + misc row
-		int panelH = 30 + rows * pitch + 24 + equipRows * (pitch + 18) + pad;
+		int panelH = 30 + rows * pitch + 24 + equipRows * (pitch + 18) + pad + (18 + Input.BuddyOrderBar.Height);
 		int x0 = (Main.screenWidth - panelW) / 2;
 		int y0 = 96;
 
@@ -264,6 +264,11 @@ public sealed class BuddyInspectorSystem : ModSystem
 		Utils.DrawBorderString(sb, Language.GetTextValue("Mods.MineBuddies.Inspect.Equipment"), new Vector2(cx, miscY - 18), Color.White, 0.75f);
 		for (int i = 0; i < 5; i++)
 			DrawSlot(sb, BuddyInspector.Misc[i], x0 + pad + i * pitch, miscY);
+
+		// Global orders for every buddy (not just this one).
+		int ordersY = miscY + pitch + 18;
+		Utils.DrawBorderString(sb, "All buddies", new Vector2(cx, ordersY - 18), Color.White, 0.75f);
+		Input.BuddyOrderBar.DrawRow(sb, cx, ordersY);
 
 		BlockWorld(panel);
 		return true;

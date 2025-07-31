@@ -211,7 +211,7 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 		foreach (var kind in KindsFor(bot))
 			foreach (var recipe in GearRecipes())
 			{
-				// R14: never craft with wood, so wood "upgrades" (e.g. the Wooden Sword)
+				// Never craft with wood, so wood "upgrades" (e.g. the Wooden Sword)
 				// are not planned — chasing them sent buddies stalling at the work bench.
 				if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)))
 					continue;

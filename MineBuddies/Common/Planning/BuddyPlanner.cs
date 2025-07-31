@@ -9,11 +9,11 @@ namespace MineBuddies.Common.Planning;
 // restocking. It deliberately omits the settlement, housing and autonomous-boss
 // goals (those assume a faction base), so it never touches bot.Faction.Settlement.
 //
-//   R9/R11 upgrade pickaxe/armor/weapon by crafting or pulling from the base,
-//   R11 reach the signature late-game kit (Terraspark, Ankh Shield, Cell Phone;
+//   upgrade pickaxe/armor/weapon by crafting or pulling from the base,
+//   reach the signature late-game kit (Terraspark, Ankh Shield, Cell Phone;
 //       the Zenith falls out of the craftable-upgrade scan for melee buddies),
-//   R12 buy rope, potions and ammo from the right merchants,
-//   R13 keep waterproof torches, and basic torches to light the way.
+//   buy rope, potions and ammo from the right merchants,
+//   keep waterproof torches, and basic torches to light the way.
 public static class BuddyPlanner
 {
 	const int BasicTorchMinimum = 20;
@@ -50,7 +50,7 @@ public static class BuddyPlanner
 	public static PlanStep NextStep(Bot bot, out ProgressionGoal source)
 	{
 		source = null;
-		// R11: the pickaxe is upgraded before anything else.
+		// The pickaxe is upgraded before anything else.
 		if (PickaxeUpgrade(bot) is CraftStep pickCraft)
 			return pickCraft;
 		foreach (var goal in Goals())

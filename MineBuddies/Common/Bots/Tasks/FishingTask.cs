@@ -37,7 +37,7 @@ public sealed class FishingTask : BotTask
 	public override float Evaluate()
 	{
 		angler = null;
-		// R8: every buddy fishes, regardless of personality.
+		// Every buddy fishes, regardless of personality.
 		int anglerIndex = NPC.FindFirstNPC(NPCID.Angler);
 		if (anglerIndex >= 0 && !QuestDone && Inventory.Count(Avatar, QuestFish) > 0)
 		{

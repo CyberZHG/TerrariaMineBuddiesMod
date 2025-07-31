@@ -150,7 +150,7 @@ public static class Equipment
 			return -1;
 		if (PowerOf(item, GearKind.Hook) > 0)
 			return HookSlot;
-		// R15: buddies carry a glowing (light) pet but never a plain vanity pet.
+		// Buddies carry a glowing (light) pet but never a plain vanity pet.
 		if (item.buffType > 0 && Main.lightPet[item.buffType])
 			return LightPetSlot;
 		if (item.mountType >= 0)

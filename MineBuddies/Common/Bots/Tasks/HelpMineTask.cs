@@ -6,7 +6,7 @@ using Terraria.ID;
 
 namespace MineBuddies.Common.Bots.Tasks;
 
-// R20: when the player is working an ore vein (not plain dirt/stone), the more
+// When the player is working an ore vein (not plain dirt/stone), the more
 // mining-minded buddies come help clear the connected ore. They do not pick the
 // drops up — DropRules leaves them for the player, who is right there.
 public sealed class HelpMineTask : BotTask

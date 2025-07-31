@@ -5,6 +5,12 @@ UI: {
 	TidyingStorage: 正在整理储物
 }
 
+Keybinds: {
+	CycleBuddyMode.DisplayName: "伙伴：切换原地等待"
+	ToggleBuddyDigging.DisplayName: "伙伴：切换是否挖掘"
+	ToggleBuddyPlacing.DisplayName: "伙伴：切换是否放置"
+}
+
 Upgrade: {
 	Line: "{0} 升级了{1}：{2} → {3}"
 	None: （无）
@@ -45,6 +51,15 @@ Storage: {
 }
 
 Configs: {
+	BuddyClientConfig: {
+		DisplayName: Mine Buddies（显示）
+
+		ShowOrderStrip: {
+			Label: 显示屏幕上的指令条
+			Tooltip: 打开背包时在左下角显示可点击的伙伴指令按钮。无论开关与否，快捷键、/buddies 命令和右键查看界面都可用。
+		}
+	}
+
 	BuddyConfig: {
 		DisplayName: Mine Buddies
 

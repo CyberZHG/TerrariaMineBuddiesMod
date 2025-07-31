@@ -42,6 +42,8 @@ public sealed class BotHands
 	public bool IsWorking => Main.GameUpdateCount - lastWorkTick < WorkingWindowTicks;
 	public uint TicksSinceWork => Main.GameUpdateCount - lastWorkTick;
 	public Vector2 AimDirection { get; private set; } = Vector2.UnitX;
+	// The world point the current swing aims at — used to draw a held drill's beam.
+	public Vector2 AimPoint { get; private set; }
 
 	public Vector2 YoyoTarget { get; private set; }
 	public bool Ready => cooldown <= 0;
@@ -113,6 +115,8 @@ public sealed class BotHands
 
 	public ToolResult Dig(Point tile, bool clearSaplings = false)
 	{
+		if (Systems.BuddyOrders.NoDig)
+			return ToolResult.Unbreakable;
 		if (!TileQuery.HasTile(tile))
 			return ToolResult.Done;
 		// Doors are pickaxe-mineable, so a stray Dig would pop one off its frame
@@ -326,6 +330,8 @@ public sealed class BotHands
 
 	public bool Place(Item item, Point tile)
 	{
+		if (Systems.BuddyOrders.NoPlace)
+			return false;
 		if (item == null || item.IsAir || item.createTile < 0 || !Ready || !CanReach(item, tile) || World.ShimmerZone.Contains(tile.X, tile.Y) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
 		if (Main.tileSolid[item.createTile] && !Main.tileSolidTop[item.createTile] && (World.Highway.InAnyClearance(tile.X, tile.Y) || World.Hellevator.InAnyShaft(tile.X, tile.Y)))
@@ -346,6 +352,8 @@ public sealed class BotHands
 
 	public bool PlaceWall(Item item, Point tile)
 	{
+		if (Systems.BuddyOrders.NoPlace)
+			return false;
 		if (item == null || item.IsAir || item.createWall <= WallID.None || !Ready || !CanReach(item, tile) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
 		WorldGen.PlaceWall(tile.X, tile.Y, item.createWall);
@@ -447,6 +455,8 @@ public sealed class BotHands
 
 	public bool PlaceScaffold(Point tile)
 	{
+		if (Systems.BuddyOrders.NoPlace)
+			return false;
 		var platform = FindPlaceable(IsPlatformTile);
 		var block = ExpendableBlock(tile);
 		if (!Place(platform, tile) && !Place(block, tile))
@@ -470,6 +480,8 @@ public sealed class BotHands
 
 	public bool PlaceBridge(Point tile, bool solidDeck = false)
 	{
+		if (Systems.BuddyOrders.NoPlace)
+			return false;
 		var material = solidDeck ? ExpendableBlock(tile) ?? BridgeMaterial(tile) : BridgeMaterial(tile);
 		int type = material?.type ?? 0;
 		if (!Place(material, tile))
@@ -973,6 +985,7 @@ public sealed class BotHands
 		npc.direction = toward.X >= npc.Center.X ? 1 : -1;
 		Avatar.direction = npc.direction;
 		AimDirection = toward == npc.Center ? new Vector2(npc.direction, 0f) : Vector2.Normalize(toward - npc.Center);
+		AimPoint = toward;
 		Avatar.itemAnimation = Avatar.itemAnimationMax = Math.Max(useTime, CombinedHooks.TotalAnimationTime(item.useAnimation, Avatar, item));
 		Avatar.itemTime = Avatar.itemTimeMax = useTime;
 		cooldown = Math.Max(1, useTime);

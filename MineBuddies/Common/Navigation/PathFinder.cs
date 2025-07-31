@@ -124,11 +124,11 @@ public static class PathFinder
 
 	public static float CenterXOf(int nodeX) => (nodeX + 1) * 16f;
 
-	public static PathSearch BeginFind(Point start, Point goal, int goalRadius, NavigationAbilities abilities, ISet<(Point from, Point to)> forbiddenSteps = null, int searchMultiplier = 1)
+	public static PathSearch BeginFind(Point start, Point goal, int goalRadius, NavigationAbilities abilities, ISet<(Point from, Point to)> forbiddenSteps = null, int searchMultiplier = 1, bool startsHanging = false)
 	{
 		int maxExpanded = MaxExpandedNodes * searchMultiplier;
 		int searchRadius = MaxSearchRadius;
-		if (InsideMaze(goal))
+		if (InsideWalledMaze(goal))
 		{
 			maxExpanded *= MazeSearchMultiplier;
 			searchRadius = MazeSearchRadius;
@@ -138,7 +138,7 @@ public static class PathFinder
 			goal = WaypointToward(start, goal);
 			goalRadius = Math.Max(goalRadius, WaypointRadius);
 		}
-		return new PathSearch(start, abilities, node => IsGoal(node, goal, goalRadius), node => Heuristic(node, goal), forbiddenSteps, maxExpanded, searchRadius);
+		return new PathSearch(start, abilities, node => IsGoal(node, goal, goalRadius), node => Heuristic(node, goal), forbiddenSteps, maxExpanded, searchRadius, startsHanging);
 	}
 
 	public static PathSearch BeginExit(Point start, NavigationAbilities abilities, Func<Point, float> distanceToExit, int searchMultiplier) =>
@@ -154,6 +154,10 @@ public static class PathFinder
 		BeginLongRoute(start, goal, goalRadius, abilities, maxNodes).RunToEnd();
 
 	public static bool InsideMaze(Point tile) => WorldGen.InWorld(tile.X, tile.Y) && Main.tile[tile.X, tile.Y].WallType == WallID.LihzahrdBrickUnsafe;
+
+	// The Lihzahrd temple plus the walled dungeon: both are maze-like and need the larger
+	// search budget to route through, so planning to a goal in either uses the maze path.
+	public static bool InsideWalledMaze(Point tile) => InsideMaze(tile) || WorldGen.InWorld(tile.X, tile.Y) && Main.wallDungeon[Main.tile[tile.X, tile.Y].WallType];
 
 	public static bool IsGoal(Point node, Point goal, int radius) =>
 		Math.Abs(node.X - goal.X) <= radius && Math.Abs(node.Y - goal.Y) <= radius + 2 && !SealedBelow(node, goal);

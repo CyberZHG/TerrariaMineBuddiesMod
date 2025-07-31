@@ -38,8 +38,8 @@ public sealed class CraftTask : BotTask
 				Detail = craft.Recipe.createItem.Name;
 				break;
 			default:
-				// Buddies never make or place crafting stations (R9), and never
-				// craft with wood (R14) — torches and the like come from merchants.
+				// Buddies never make or place crafting stations, and never
+				// craft with wood — torches and the like come from merchants.
 				return 0f;
 		}
 		return 55f + Traits.Building * 25f;
@@ -86,7 +86,7 @@ public sealed class CraftTask : BotTask
 		int missingStation = recipe.requiredTile.FirstOrDefault(tile => !Avatar.adjTile[tile], -1);
 		if (missingStation >= 0)
 		{
-			// R9: buddies never place a station — they only craft at one that is
+			// Buddies never place a station — they only craft at one that is
 			// already standing nearby. If none is close, give up on this recipe.
 			var station = Stations.LocateAnywhere(Bot.Faction, missingStation, Bot.CenterTile);
 			if (station is Point found && Vector2.Distance(Bot.Center, found.ToWorldCoordinates()) <= NearStationRange)

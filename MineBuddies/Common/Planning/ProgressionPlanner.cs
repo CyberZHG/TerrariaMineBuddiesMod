@@ -392,7 +392,7 @@ public static class ProgressionPlanner
 	}
 
 	static int resolveCalls;
-	// R14: buddies never craft with wood. The buddy planner calls goals directly
+	// Buddies never craft with wood. The buddy planner calls goals directly
 	// (not through PlanGoal), so this default is what their planning actually sees —
 	// wood recipes stay blocked, e.g. a plain torch is bought rather than crafted.
 	static bool woodAllowed = false;

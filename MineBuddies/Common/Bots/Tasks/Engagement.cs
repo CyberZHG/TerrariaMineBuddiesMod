@@ -19,6 +19,21 @@ public static class Engagement
 	const float BossStandoff = 12f;
 	const float JumpStrikeHeight = 16f * 6f;
 	const float StandingTolerance = 8f;
+	const float AirStrikeRange = 16f * 30f;
+	const int AirborneClearance = 3;
+
+	// A target is airborne when nothing it could land on sits a few tiles below it, so a
+	// winged melee buddy flies up to hit it instead of waiting for it to come down.
+	static bool Airborne(NPC target)
+	{
+		var feet = target.Bottom.ToTileCoordinates();
+		for (int y = feet.Y; y <= feet.Y + AirborneClearance; y++)
+		{
+			if (World.TileQuery.CanStandOn(feet.X, y))
+				return false;
+		}
+		return true;
+	}
 
 	public static bool IsHostileTarget(NPC npc) =>
 		npc.active
@@ -206,6 +221,14 @@ public static class Engagement
 			}
 			int away = bot.Center.X >= target.Center.X ? 1 : -1;
 			bot.Motor.MoveTo(new Vector2(target.Center.X + away * BreatherDistance, bot.Center.Y), 16f * 3f);
+			return;
+		}
+		if (weapon != null && !BotHands.IsProjectileWeapon(weapon) && bot.Motor.CanFly && Airborne(target)
+			&& Vector2.Distance(bot.Center, target.Center) < AirStrikeRange && !Bosses.BossCatalog.IsBossPart(target))
+		{
+			bot.Motor.AirStrike(target.Center);
+			if (bot.Hands.InMeleeReach(target, weapon))
+				bot.Hands.Strike(target, weapon);
 			return;
 		}
 		if (!Bosses.BossCatalog.IsBossPart(target) && ChaseIsFutile(bot, target, weapon))

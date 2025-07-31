@@ -50,21 +50,28 @@ public sealed class BotNPC : ModNPC
 			NPC.active = false;
 			return;
 		}
+		// The bot-acting scope that guards tile edits is entered inside Brain.Tick.
 		using (Perf.Measure(PerfSection.BotAi))
-		using (Common.World.ShrineGuard.BotActing())
 			bot.Brain.Tick(NPC);
-		// The host drives movement directly, so without frequent syncs clients only
-		// get the occasional round-robin NPC update and the buddy appears to snap.
-		// Flag a sync a few times a second, staggered by id to spread the traffic.
+		// Position, velocity and swing now ride BuddyNet's high-frequency state
+		// stream, which clients extrapolate smoothly. Vanilla's heavy NPC sync is
+		// only a sparse keep-alive for existence/state (staggered by id).
 		if (Main.netMode == NetmodeID.Server && (Main.GameUpdateCount + (uint)BotId) % NetSyncInterval == 0)
 			NPC.netUpdate = true;
 	}
 
-	const uint NetSyncInterval = 8;
+	const uint NetSyncInterval = 120;
 
 	public override void PostAI()
 	{
-		if (Main.netMode != NetmodeID.MultiplayerClient && Bot is { IsAlive: true } bot && bot.Brain.Override == null)
+		if (Main.netMode == NetmodeID.MultiplayerClient)
+		{
+			// Clients own the body between packets: ease it along the synced velocity
+			// and play the item-use animation locally so it glides and swings smoothly.
+			BuddyNet.ApplyClientState(NPC, BotId);
+			return;
+		}
+		if (Bot is { IsAlive: true } bot && bot.Brain.Override == null)
 			bot.Motor.ApplyTerrainHazards(NPC);
 	}
 

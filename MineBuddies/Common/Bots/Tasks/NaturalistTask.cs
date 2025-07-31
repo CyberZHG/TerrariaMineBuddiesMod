@@ -30,7 +30,7 @@ public sealed class NaturalistTask : BotTask
 	public override float Evaluate()
 	{
 		critter = null;
-		// R8: every buddy carries a bug net and catches critters. Only the actual
+		// Every buddy carries a bug net and catches critters. Only the actual
 		// naturalists go on to ramble and cage them for an exhibition.
 		if (Inventory.Count(Avatar, ItemID.BugNet) == 0 && Inventory.Count(Avatar, ItemID.GoldenBugNet) == 0)
 			return 0f;
@@ -49,7 +49,7 @@ public sealed class NaturalistTask : BotTask
 		}
 		ramble = null;
 		Detail = critter.GivenOrTypeName;
-		// Catching is a job every buddy does eagerly (R8), not a capped hobby, so it
+		// Catching is a job every buddy does eagerly, not a capped hobby, so it
 		// ranks on its own merit; drifting too far just lets Follow outscore it.
 		return CatchScore;
 	}
@@ -98,6 +98,7 @@ public sealed class NaturalistTask : BotTask
 		critter.active = false;
 		Inventory.Add(Avatar, caught);
 		BotDiagnostics.Log(Bot, $"caught a {Lang.GetItemNameValue(caught.type)} with the bug net");
+		Systems.BotEmotes.Caught(Bot, caught.type);
 		Bot.Watchdog.RecordProgress();
 		IsFinished = true;
 	}

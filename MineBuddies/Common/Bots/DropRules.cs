@@ -6,7 +6,7 @@ using Terraria.ID;
 
 namespace MineBuddies.Common.Bots;
 
-// Keeps buddies out of the player's loot (R7/R10/R20). Anything a player is still
+// Keeps buddies out of the player's loot. Anything a player is still
 // standing next to — a monster they just killed, a block they just knocked off,
 // a vein they are mining — is left alone. Boss drops are held back further: the
 // nearest player must leave a wide radius and stay gone for a while first.

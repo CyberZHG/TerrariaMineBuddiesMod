@@ -301,6 +301,7 @@ public sealed class BossCredit : GlobalNPC
 		}
 		string shares = string.Join(", ", byFaction.OrderByDescending(entry => entry.Value).Select(entry => $"{FactionById(entry.Key)?.Name} {entry.Value * 100 / total}%"));
 		BotDiagnostics.LogWorld($"boss {challenge.Name} defeated; damage shares: {shares}; credited: {string.Join(", ", credited.Select(faction => faction.Name))}");
+		BotEmotes.BossOver(challenge.BossType, fighters ?? new HashSet<int>(), credited);
 		foreach (var faction in credited)
 			Main.NewText(Language.GetTextValue("Mods.MineBuddies.UI.BossCredited", faction.Name, challenge.Name, shares), faction.Color);
 	}

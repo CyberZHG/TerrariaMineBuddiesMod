@@ -34,6 +34,7 @@ public sealed class PathFollower
 	const int ExtendedSearchMultiplier = 3;
 	const int OffPathTolerance = 4;
 	const int GoalShiftTolerance = 4;
+	const int FarGoalShiftDivisor = 8;
 	const int MinimumReplanGapTicks = 20;
 	const int NoRouteBackoffTicks = 120;
 	const int SkipAheadWindow = 4;
@@ -55,6 +56,8 @@ public sealed class PathFollower
 
 	public int StepsReached { get; private set; }
 	public bool HasPath => path.Nodes.Count > 0 && index < path.Nodes.Count;
+
+	public bool IsSearching => pending != null;
 
 	public string Describe() => HasPath
 		? $"path {index}/{path.Nodes.Count} next={path.Nodes[index].Feet}:{path.Nodes[index].Arrival} reachesGoal={path.ReachesGoal} stepTicks={stepTicks} goal={plannedGoal} intent(move={lastIntent.MoveDirection} jump={lastIntent.Jump} dig={lastIntent.DigTile} bridge={lastIntent.BridgeTile} climb={lastIntent.ClimbDirection})"
@@ -126,15 +129,38 @@ public sealed class PathFollower
 	{
 		if (path.Nodes.Count == 0 || index >= path.Nodes.Count)
 			return true;
-		if (Math.Abs(goal.X - plannedGoal.X) > GoalShiftTolerance || Math.Abs(goal.Y - plannedGoal.Y) > GoalShiftTolerance)
+		// A distant goal may wander a few tiles without a meaningful change to the
+		// route, so let the tolerance grow with how far off the planned goal already is
+		// — this stops a far, slightly-moving target from forcing a replan every tick.
+		int shiftTolerance = Math.Max(GoalShiftTolerance, (Math.Abs(plannedGoal.X - feet.X) + Math.Abs(plannedGoal.Y - feet.Y)) / FarGoalShiftDivisor);
+		if (Math.Abs(goal.X - plannedGoal.X) > shiftTolerance || Math.Abs(goal.Y - plannedGoal.Y) > shiftTolerance)
 			return true;
+		// A leap that has already dropped below its landing row has fallen short: give
+		// up on it, mark the step failed so the replan routes around it, and plan anew
+		// instead of hovering on wings until they run out.
+		if (!grounded && path.Nodes[index].Arrival == MoveKind.Leap && feet.Y > path.Nodes[index].Feet.Y + OffPathTolerance)
+		{
+			failedSteps.Add((index > 0 ? path.Nodes[index - 1].Feet : stepOrigin, path.Nodes[index].Feet));
+			return true;
+		}
 		if (!grounded && stepTicks < MaxLeapTicks && (path.Nodes[index].Arrival is MoveKind.Leap or MoveKind.HookHang || index > 0 && path.Nodes[index - 1].Arrival == MoveKind.HookHang))
 			return false;
 		if (Main.GameUpdateCount - plannedAt > ReplanIntervalTicks || stepTicks > StepTimeoutTicks)
 			return true;
 		var next = path.Nodes[index].Feet;
+		// The tile this step was going to stand on may have been dug out from under the
+		// buddy (by itself or another) since the route was planned: if a dig step now
+		// has nothing solid left to break and no footing, abandon it and replan.
+		if (grounded && DugAwayFooting(feet, path.Nodes[index]))
+		{
+			failedSteps.Add((feet, next));
+			return true;
+		}
 		return grounded && (Math.Abs(next.X - feet.X) > OffPathTolerance || Math.Abs(next.Y - feet.Y) > OffPathTolerance);
 	}
+
+	static bool DugAwayFooting(Point feet, PathNode node) =>
+		node.Arrival == MoveKind.Dig && node.Feet.Y < feet.Y && !PathFinder.IsSupportedNow(node.Feet.X, node.Feet.Y) && FirstSolidToDig(feet, node.Feet) == null;
 
 	void RememberFailedStep(Point feet)
 	{
@@ -160,6 +186,10 @@ public sealed class PathFollower
 	PathSearch pending;
 	Point pendingGoal;
 
+	// Set by the motor when the buddy is hanging still on a grappling hook as the search
+	// begins, so the start node is expanded as a hook-hang.
+	public bool StartsHanging { get; set; }
+
 	void BeginReplan(Point feet, Point goal, float arriveRadius, NavigationAbilities abilities)
 	{
 		int goalRadius = Math.Max(1, (int)(arriveRadius / 16f));
@@ -167,7 +197,7 @@ public sealed class PathFollower
 			goalRadius = 0;
 		int multiplier = ExtendNextSearch ? ExtendedSearchMultiplier : 1;
 		ExtendNextSearch = false;
-		pending = PathFinder.BeginFind(feet, goal, goalRadius, abilities, failedSteps, multiplier);
+		pending = PathFinder.BeginFind(feet, goal, goalRadius, abilities, failedSteps, multiplier, StartsHanging);
 		pendingGoal = goal;
 	}
 
@@ -254,8 +284,12 @@ public sealed class PathFollower
 		intent.MoveDirection = AirSteer(body, toLanding);
 		intent.Jump = farFromLanding || feet.Y > node.Feet.Y;
 		intent.JumpHoldTicks = HoldTicksForRise(abilities.SingleJumpRise);
-		intent.Fly = intent.Jump && body.velocity.Y > 0f && abilities.FlyRise > 0;
+		// Only beat the wings to hold the leap's landing height — once at or above it,
+		// stop lifting so a winged buddy does not climb into the ceiling mid-leap.
+		intent.Fly = intent.Jump && body.velocity.Y > 0f && abilities.FlyRise > 0 && feet.Y >= node.Feet.Y - LeapHoverRows;
 	}
+
+	const int LeapHoverRows = 1;
 
 	const int HookJumpHoldTicks = 15;
 	const int RopeLeapCommitTicks = 40;
@@ -370,8 +404,13 @@ public sealed class PathFollower
 					intent.MoveDirection = 0;
 				break;
 			case MoveKind.Fly:
-				intent.Fly = true;
-				intent.Jump = true;
+				// Lift only while lined up under the flight column and still below its
+				// top, so the buddy flies straight up its shaft instead of drifting into
+				// the ceiling or a side wall.
+				bool inFlightColumn = Math.Abs(feet.X - node.Feet.X) <= 1;
+				bool belowFlightTop = feet.Y > node.Feet.Y;
+				intent.Fly = belowFlightTop && (inFlightColumn || body.velocity.Y > 0f);
+				intent.Jump = intent.Fly || grounded && belowFlightTop && inFlightColumn;
 				break;
 			case MoveKind.Leap:
 				Leap(body, feet, grounded, node, abilities, ref intent);

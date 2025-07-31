@@ -372,7 +372,7 @@ public static class StorageBase
 	}
 
 	// When every chest is full and there is nothing left to stack, lift the roof
-	// and add another block of shelves (R4's "拆顶加盖5行然后封顶").
+	// and add another block of shelves (strip the roof, raise 5 rows, then re-cap).
 	public static bool NeedsExpansion() => IsComplete() && BaseStorage.FreeSlots(BotWorldSystem.Group) == 0;
 
 	public static void Expand() => Shelves += ExpansionShelves;
