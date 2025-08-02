@@ -22,6 +22,12 @@ public sealed class PathSearch
 	const float BridgeCost = 4f;
 	const float HazardPenalty = 60f;
 	const float LooseSandPenalty = 15f;
+	// Flat surcharge on the construction moves (digging a tile, laying a bridge/pillar/
+	// rope) so a route is preferred that walks the existing terrain: a buddy will take a
+	// noticeably longer walk rather than tunnel or build, but still digs/builds when
+	// there is no reasonable way around.
+	const float DigAversion = 10f;
+	const float PlaceAversion = 10f;
 	const float PillarCost = 8f;
 	const float PillarCostPerTile = 3f;
 	const int MaxPillar = 30;
@@ -224,7 +230,7 @@ public sealed class PathSearch
 				continue;
 			if (forbiddenSteps != null && forbiddenSteps.Contains((current, edge.To)))
 				continue;
-			float cost = here + edge.Cost + (IsHazardousStand(edge.To) ? HazardPenalty : 0f);
+			float cost = here + edge.Cost + (IsHazardousStand(edge.To) ? HazardPenalty : 0f) + ConstructionAversion(edge.Kind);
 			if (costSoFar.TryGetValue(edge.To, out float known) && known <= cost)
 				continue;
 			costSoFar[edge.To] = cost;
@@ -235,6 +241,13 @@ public sealed class PathSearch
 			open.Enqueue(edge.To, cost + HeuristicWeight * heuristic(edge.To));
 		}
 	}
+
+	static float ConstructionAversion(MoveKind kind) => kind switch
+	{
+		MoveKind.Dig => DigAversion,
+		MoveKind.Bridge or MoveKind.Pillar or MoveKind.RopeDown => PlaceAversion,
+		_ => 0f
+	};
 
 	List<PathNode> Reconstruct(Point end)
 	{

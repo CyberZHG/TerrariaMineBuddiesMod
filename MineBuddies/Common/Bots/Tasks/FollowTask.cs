@@ -30,6 +30,9 @@ public sealed class FollowTask : BotTask
 	// buddy drops mining/looting to follow at once, instead of finishing its current job
 	// and only then setting off — which left it far behind when the player dove down.
 	const float UrgentTiles = 30f;
+	// Any active boss within this of the player means a fight is on, and following stands
+	// down so buddies engage instead of trailing at distance.
+	const float BossDefendRadius = 16f * 200f;
 	// When the player is holding something placeable they are probably building;
 	// buddies give the site a wide berth so they do not stand in the way.
 	const float BuildBackoffTiles = 20f;
@@ -69,6 +72,15 @@ public sealed class FollowTask : BotTask
 			return 0f;
 		}
 		MatchTeam(owner);
+		// During a boss fight near the player, following is off entirely: buddies fight
+		// the boss and defend the player instead of holding at follow distance — holding
+		// distance led the boss further away and left buddies standing off while the
+		// player was being attacked. FightTask (and its boss priority) takes over.
+		if (Bosses.BossCatalog.NearestActiveBoss(owner.Center, BossDefendRadius) != null)
+		{
+			catchingUp = false;
+			return 0f;
+		}
 		// Near home (the world spawn or the storage base), buddies do their own thing —
 		// build, idle, potter about — rather than huddling around the player. They only
 		// trail once the player heads out into the world.
@@ -116,11 +128,15 @@ public sealed class FollowTask : BotTask
 		// onto a reachable, also-unseen spot beside the player.
 		if (gap > FarWarpTiles && TryHiddenWarp(owner))
 			return;
+		// Never build just to keep up: following lays no bridges/platforms/pillars/ropes
+		// to close the gap (the motor resets this each tick, so assert it while catching
+		// up). It walks the player's own route, or tunnels as a last resort.
+		Bot.Motor.PlacementForbidden = true;
 		// Path to the player themselves (always reachable — they walked there),
 		// stopping at the follow distance. Targeting a fixed offset point instead
 		// often lands inside a wall underground, which made buddies dig needlessly.
 		Bot.Motor.MoveTo(owner.Center, keep * 16f);
-		// Last resort (case 1): no walk/rope/platform route to the player — tunnel.
+		// Last resort (case 1): no walk route to the player — tunnel.
 		if (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
 			Bot.Motor.TunnelTo(owner.Center, keep * 16f);
 	}

@@ -245,9 +245,10 @@ public sealed class StorageBuildTask : BotTask
 		BuildOpKind.Block => BlockItem() != null,
 		BuildOpKind.Wall => WallItem() != null,
 		BuildOpKind.Platform => Bot.Hands.HasPlatform,
-		// Buddies never hang doors — a door is wood furniture they do not craft, and
-		// placing it is left to the player. The doorway is simply skipped and waits.
-		BuildOpKind.Door => false,
+		// Buddies do not craft doors, but they will hang one the player has supplied (drop
+		// doors in the donation chest and a buddy carrying one fits it into the doorway).
+		// They still never close or mine a door — only place it (see door-handling).
+		BuildOpKind.Door => DoorItem() != null,
 		BuildOpKind.Chest or BuildOpKind.FreeChest => ChestItem() != null,
 		BuildOpKind.Sign or BuildOpKind.FreeSign => SignItem() != null,
 		_ => false
@@ -434,16 +435,27 @@ public sealed class StorageBuildTask : BotTask
 		}
 		if (ClearSpot(op) || ClearFootprint(op))
 			return;
-		bool placed = op.Kind switch
+		// The base shell takes priority over the keep-ropes-clear rule, so its pieces may
+		// go next to a rope.
+		BotHands.AllowRopeAdjacent = true;
+		bool placed;
+		try
 		{
-			BuildOpKind.Block => Bot.Hands.Place(tool, op.Tile),
-			BuildOpKind.Wall => ConvertOrPlaceWall(tool, op.Tile),
-			BuildOpKind.Platform => Bot.Hands.PlacePlatform(op.Tile),
-			BuildOpKind.Door => Bot.Hands.Place(tool, PlacementTile(op)),
-			BuildOpKind.Chest or BuildOpKind.FreeChest => Bot.Hands.Place(tool, PlacementTile(op)),
-			BuildOpKind.Sign or BuildOpKind.FreeSign => Bot.Hands.Place(tool, PlacementTile(op)),
-			_ => false
-		};
+			placed = op.Kind switch
+			{
+				BuildOpKind.Block => Bot.Hands.Place(tool, op.Tile),
+				BuildOpKind.Wall => ConvertOrPlaceWall(tool, op.Tile),
+				BuildOpKind.Platform => Bot.Hands.PlacePlatform(op.Tile),
+				BuildOpKind.Door => Bot.Hands.Place(tool, PlacementTile(op)),
+				BuildOpKind.Chest or BuildOpKind.FreeChest => Bot.Hands.Place(tool, PlacementTile(op)),
+				BuildOpKind.Sign or BuildOpKind.FreeSign => Bot.Hands.Place(tool, PlacementTile(op)),
+				_ => false
+			};
+		}
+		finally
+		{
+			BotHands.AllowRopeAdjacent = false;
+		}
 		if (!placed)
 		{
 			// A piece that refuses to go down (an odd spot we cannot resolve) is

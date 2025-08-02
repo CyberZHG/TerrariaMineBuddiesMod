@@ -18,10 +18,15 @@ public sealed class BuddyLabels : ModSystem
 
 	public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
 	{
-		int mouseText = layers.FindIndex(layer => layer.Name == "Vanilla: Mouse Text");
-		if (mouseText < 0)
+		// Anchor the world-space name labels just below the inventory layer, so every UI
+		// panel (the inventory, map, tooltips) paints over them instead of the names
+		// floating on top of the open inventory screen.
+		int anchor = layers.FindIndex(layer => layer.Name == "Vanilla: Inventory");
+		if (anchor < 0)
+			anchor = layers.FindIndex(layer => layer.Name == "Vanilla: Mouse Text");
+		if (anchor < 0)
 			return;
-		layers.Insert(mouseText, new LegacyGameInterfaceLayer("MineBuddies: Names", DrawNames, InterfaceScaleType.Game));
+		layers.Insert(anchor, new LegacyGameInterfaceLayer("MineBuddies: Names", DrawNames, InterfaceScaleType.Game));
 	}
 
 	static bool DrawNames()

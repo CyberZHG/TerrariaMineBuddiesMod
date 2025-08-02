@@ -328,6 +328,18 @@ public sealed class BotHands
 		return Main.getGoodWorld ? (int)(damage * 1.3) : damage;
 	}
 
+	// Set true only while the storage-base builder is placing, so its shell may go next
+	// to a rope; cleared afterwards. Everything else keeps ropes' sides clear.
+	public static bool AllowRopeAdjacent;
+
+	static bool BlocksRope(Item item) =>
+		item.createTile >= 0 && (Main.tileSolid[item.createTile] || Main.tileRope[item.createTile] || TileID.Sets.Platforms[item.createTile]);
+
+	static bool RopeBeside(Point tile) => RopeAt(tile.X - 1, tile.Y) || RopeAt(tile.X + 1, tile.Y);
+
+	static bool RopeAt(int x, int y) =>
+		WorldGen.InWorld(x, y, 2) && Main.tile[x, y].HasTile && Main.tileRope[Main.tile[x, y].TileType];
+
 	public bool Place(Item item, Point tile)
 	{
 		if (Systems.BuddyOrders.NoPlace)
@@ -335,6 +347,11 @@ public sealed class BotHands
 		if (item == null || item.IsAir || item.createTile < 0 || !Ready || !CanReach(item, tile) || World.ShimmerZone.Contains(tile.X, tile.Y) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
 		if (Main.tileSolid[item.createTile] && !Main.tileSolidTop[item.createTile] && (World.Highway.InAnyClearance(tile.X, tile.Y) || World.Hellevator.InAnyShaft(tile.X, tile.Y)))
+			return false;
+		// Keep ropes climbable: never put a solid block, platform or rope on a tile
+		// directly left or right of a rope (which would box it in). The storage-base
+		// build is exempt — its shell takes priority (AllowRopeAdjacent).
+		if (!AllowRopeAdjacent && BlocksRope(item) && RopeBeside(tile))
 			return false;
 		ClearReplaceableTile(tile);
 		if (!CanPlaceAt(item, tile) && CanPlaceClearingRopes(item, tile))

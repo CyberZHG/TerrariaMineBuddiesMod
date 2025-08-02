@@ -10,7 +10,9 @@ namespace MineBuddies.Common.Bots.Tasks;
 public sealed class NaturalistTask : BotTask
 {
 	const float SightRadius = 16f * 50f;
-	const float NetReach = 16f * 3f;
+	// Generous enough to net a low-flying critter (ladybug, butterfly, firefly) from the
+	// ground a few tiles below, since the buddy cannot hover up to one that flutters.
+	const float NetReach = 16f * 5f;
 	const float CatchScore = 55f;
 
 	const int MinRamble = 60;

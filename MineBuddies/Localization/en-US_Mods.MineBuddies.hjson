@@ -12,13 +12,13 @@ Keybinds: {
 }
 
 OrderBar: {
-	Mode: "Buddies: {0}"
+	Mode: Buddies: {0}
 	Working: Working
 	Hold: Hold
-	DigOn: "Dig: on"
-	DigOff: "Dig: off"
-	PlaceOn: "Place: on"
-	PlaceOff: "Place: off"
+	DigOn: Dig: on
+	DigOff: Dig: off
+	PlaceOn: Place: on
+	PlaceOff: Place: off
 }
 
 Upgrade: {
@@ -40,6 +40,7 @@ Inspect: {
 	Loading: Fetching gear…
 	Gear: Armor & Accessories
 	Equipment: Equipment
+	AllBuddies: All buddies
 }
 
 Storage: {

@@ -12,13 +12,13 @@ Keybinds: {
 }
 
 OrderBar: {
-	Mode: "伙伴：{0}"
+	Mode: 伙伴：{0}
 	Working: 工作中
 	Hold: 原地待命
-	DigOn: "挖掘：开"
-	DigOff: "挖掘：关"
-	PlaceOn: "放置：开"
-	PlaceOff: "放置：关"
+	DigOn: 挖掘：开
+	DigOff: 挖掘：关
+	PlaceOn: 放置：开
+	PlaceOff: 放置：关
 }
 
 Upgrade: {
@@ -40,6 +40,7 @@ Inspect: {
 	Loading: 正在获取装备……
 	Gear: 装备与饰品
 	Equipment: 栏位装备
+	AllBuddies: 所有伙伴
 }
 
 Storage: {

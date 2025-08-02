@@ -267,7 +267,7 @@ public sealed class BuddyInspectorSystem : ModSystem
 
 		// Global orders for every buddy (not just this one).
 		int ordersY = miscY + pitch + 18;
-		Utils.DrawBorderString(sb, "All buddies", new Vector2(cx, ordersY - 18), Color.White, 0.75f);
+		Utils.DrawBorderString(sb, Language.GetTextValue("Mods.MineBuddies.Inspect.AllBuddies"), new Vector2(cx, ordersY - 18), Color.White, 0.75f);
 		Input.BuddyOrderBar.DrawRow(sb, cx, ordersY);
 
 		BlockWorld(panel);
