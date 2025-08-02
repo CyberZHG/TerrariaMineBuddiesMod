@@ -6,9 +6,9 @@ UI: {
 }
 
 Keybinds: {
-	CycleBuddyMode.DisplayName: "Buddies: toggle hold position"
-	ToggleBuddyDigging.DisplayName: "Buddies: toggle digging"
-	ToggleBuddyPlacing.DisplayName: "Buddies: toggle placing"
+	CycleBuddyMode.DisplayName: Buddies: toggle hold position
+	ToggleBuddyDigging.DisplayName: Buddies: toggle digging
+	ToggleBuddyPlacing.DisplayName: Buddies: toggle placing
 }
 
 Upgrade: {

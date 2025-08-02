@@ -166,6 +166,56 @@ public static class BuddyNet
 		}
 	}
 
+	// Sent the instant a buddy starts a swing, so clients play the animation at once
+	// instead of waiting for the next periodic State packet. The host applies damage the
+	// same tick the swing starts, so without this the hit landed (HP dropped) a beat
+	// before the arm was seen to move on a client.
+	public static void BroadcastSwing(Bot bot)
+	{
+		if (Main.netMode != NetmodeID.Server || bot.Npc == null)
+			return;
+		var avatar = bot.Avatar;
+		var packet = Mod.GetPacket();
+		packet.Write((byte)BuddyMessage.Swing);
+		packet.Write(bot.Id);
+		packet.Write((sbyte)avatar.direction);
+		packet.Write(avatar.selectedItem >= 0 && avatar.selectedItem < avatar.inventory.Length ? avatar.inventory[avatar.selectedItem].type : ItemID.None);
+		packet.Write((byte)System.Math.Clamp(avatar.itemAnimation, 0, 255));
+		packet.Write((byte)System.Math.Clamp(avatar.itemAnimationMax, 0, 255));
+		packet.Write(bot.Hands.AimDirection.ToRotation());
+		packet.Write(avatar.itemRotation);
+		packet.Send();
+	}
+
+	public static void ReceiveSwing(BinaryReader reader)
+	{
+		int id = reader.ReadInt32();
+		int direction = reader.ReadSByte();
+		int held = reader.ReadInt32();
+		int itemAnimation = reader.ReadByte();
+		int itemAnimationMax = reader.ReadByte();
+		float aim = reader.ReadSingle();
+		float rotation = reader.ReadSingle();
+
+		var motion = MotionFor(id);
+		motion.Aim = aim;
+		motion.Rotation = rotation;
+
+		var avatar = AvatarFor(id);
+		avatar.direction = direction;
+		if (avatar.inventory[0] is not { } shown || shown.type != held)
+		{
+			avatar.inventory[0] = new Item();
+			if (held > ItemID.None)
+				avatar.inventory[0].SetDefaults(held);
+		}
+		avatar.selectedItem = 0;
+		avatar.lastVisualizedSelectedItem = avatar.inventory[0];
+		avatar.itemAnimation = itemAnimation;
+		avatar.itemAnimationMax = System.Math.Max(itemAnimationMax, 1);
+		avatar.itemRotation = rotation;
+	}
+
 	public static void ReceiveAppearance(BinaryReader reader)
 	{
 		int id = reader.ReadInt32();

@@ -122,7 +122,9 @@ public sealed class LootTask : BotTask
 			taken += item.stack - (leftover.IsAir ? 0 : leftover.stack);
 			chest.item[slot] = leftover.IsAir ? new Item() : leftover;
 		}
-		if (chest.item.All(item => item == null || item.IsAir))
+		// Never mark the donation chest permanently looted: the player keeps refilling it,
+		// so it must stay collectable and be drained again each time it holds something.
+		if (chest.item.All(item => item == null || item.IsAir) && !Building.StorageBase.IsDonationChest(chest.x, chest.y))
 			BotWorldSystem.KnowledgeOf(Bot.Faction).MarkLooted(chestIndex);
 		BotDiagnostics.Log(Bot, $"looted chest at ({chest.x},{chest.y}), took {taken} items");
 	}
@@ -184,10 +186,11 @@ public sealed class LootTask : BotTask
 	int WalkCost(Chest chest) => System.Math.Abs(chest.x - Bot.CenterTile.X) + ClimbCostFactor * System.Math.Abs(chest.y - Bot.CenterTile.Y);
 
 	int NearestLootable(FactionKnowledge knowledge) => knowledge.CollectableChests
-		// Skip the donation chest here: emptying it never removes it (we leave the
-		// container standing), so opportunistic looting would re-pick the empty box every
-		// tick. Buddies still take a specifically-needed item from it via WantedChest.
-		.Where(index => IsLootable(Main.chest[index]) && !Building.StorageBase.IsDonationChest(Main.chest[index].x, Main.chest[index].y))
+		// The donation chest is drained like any other chest whenever it holds items the
+		// player dropped in: a buddy takes them, keeps/uses what it needs and StoreTask
+		// files the rest into the shelves. Skip it only once it is empty, so the standing
+		// (never-removed) container is not re-picked every tick.
+		.Where(index => IsLootable(Main.chest[index]) && !IsEmptyDonationChest(Main.chest[index]))
 		.Select(index => (index, distance: Vector2.Distance(Bot.Center, new Point(Main.chest[index].x, Main.chest[index].y).ToWorldCoordinates())))
 		.Where(candidate => candidate.distance < MaxTravel)
 		.OrderBy(candidate => candidate.distance)
@@ -203,4 +206,8 @@ public sealed class LootTask : BotTask
 	static bool IsAtAnyBase(Chest chest) =>
 		Building.StorageBase.Contains(chest.x, chest.y)
 		|| BotWorldSystem.Factions.Any(faction => faction.Settlement?.Contains(chest.x, chest.y) == true);
+
+	static bool IsEmptyDonationChest(Chest chest) =>
+		Building.StorageBase.IsDonationChest(chest.x, chest.y)
+		&& chest.item.All(item => item == null || item.IsAir);
 }

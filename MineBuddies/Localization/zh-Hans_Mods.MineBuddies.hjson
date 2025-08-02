@@ -6,9 +6,9 @@ UI: {
 }
 
 Keybinds: {
-	CycleBuddyMode.DisplayName: "伙伴：切换原地等待"
-	ToggleBuddyDigging.DisplayName: "伙伴：切换是否挖掘"
-	ToggleBuddyPlacing.DisplayName: "伙伴：切换是否放置"
+	CycleBuddyMode.DisplayName: 伙伴：切换原地等待
+	ToggleBuddyDigging.DisplayName: 伙伴：切换是否挖掘
+	ToggleBuddyPlacing.DisplayName: 伙伴：切换是否放置
 }
 
 Upgrade: {

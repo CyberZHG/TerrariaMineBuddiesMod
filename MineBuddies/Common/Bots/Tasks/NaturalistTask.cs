@@ -34,7 +34,10 @@ public sealed class NaturalistTask : BotTask
 		// naturalists go on to ramble and cage them for an exhibition.
 		if (Inventory.Count(Avatar, ItemID.BugNet) == 0 && Inventory.Count(Avatar, ItemID.GoldenBugNet) == 0)
 			return 0f;
-		critter = Main.npc.Where(npc => npc.active && NPCID.Sets.CountsAsCritter[npc.type] && npc.catchItem > 0 && !npc.SpawnedFromStatue
+		// Anything the net can catch (catchItem > 0) counts, not only the "critter
+		// companionship" set: that set leaves out the bait critters (worms, grubby,
+		// sluggy, buggy, grasshoppers), which buddies should also scoop up.
+		critter = Main.npc.Where(npc => npc.active && npc.catchItem > 0 && !npc.SpawnedFromStatue
 				&& Inventory.Count(Avatar, npc.catchItem) == 0 && !AlreadyCaged(npc.catchItem)
 				&& Vector2.Distance(npc.Center, Bot.Center) < SightRadius)
 			.OrderBy(npc => Vector2.Distance(npc.Center, Bot.Center)).FirstOrDefault();

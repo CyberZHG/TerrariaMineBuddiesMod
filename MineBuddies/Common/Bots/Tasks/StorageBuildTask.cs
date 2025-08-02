@@ -97,7 +97,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (StorageBase.IsSatisfied(op) || GivenUp(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || WallDeferred(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				continue;
 			if (BotCanCraft(op.Kind) || HasMaterialFor(op.Kind))
 				return true;
@@ -199,11 +199,20 @@ public sealed class StorageBuildTask : BotTask
 
 	static bool GivenUp(BuildOp op) => placeFailures.TryGetValue(op.Tile, out int n) && n >= MaxPlaceFailures;
 
+	// A wall whose cell is still empty and has nothing adjacent to back it is deferred,
+	// not attempted: it becomes buildable once the row below (or a neighbour) is up, so
+	// the shell's walls fill in bottom-to-top and none is ever placed in mid-air. A cell
+	// that already holds a wall (to be converted in place) is always actionable.
+	static bool WallDeferred(BuildOp op) =>
+		op.Kind == BuildOpKind.Wall
+		&& Main.tile[op.Tile.X, op.Tile.Y].WallType == WallID.None
+		&& !BotHands.WallSupported(op.Tile);
+
 	BuildOp? FirstBuildable()
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (!StorageBase.IsSatisfied(op) && HasMaterialFor(op.Kind) && !GivenUp(op) && !StorageBase.ClaimedByOther(op.Tile, Bot.Id))
+			if (!StorageBase.IsSatisfied(op) && HasMaterialFor(op.Kind) && !GivenUp(op) && !WallDeferred(op) && !StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				return op;
 		}
 		return null;
@@ -222,7 +231,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (StorageBase.IsSatisfied(op) || GivenUp(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || WallDeferred(op) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				continue;
 			if (!BotCanCraft(op.Kind))
 				continue; // furniture: fill it opportunistically, don't let it gate the shell
@@ -560,7 +569,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		foreach (var op in StorageBase.Operations())
 		{
-			if (StorageBase.IsSatisfied(op) || GivenUp(op) || !BotCanCraft(op.Kind) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
+			if (StorageBase.IsSatisfied(op) || GivenUp(op) || WallDeferred(op) || !BotCanCraft(op.Kind) || StorageBase.ClaimedByOther(op.Tile, Bot.Id))
 				continue;
 			return op.Kind;
 		}

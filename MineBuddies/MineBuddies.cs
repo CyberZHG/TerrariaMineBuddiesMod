@@ -10,7 +10,8 @@ public enum BuddyMessage : byte
 	State,
 	InspectRequest,
 	InspectReply,
-	Orders
+	Orders,
+	Swing
 }
 
 public sealed class MineBuddies : Mod
@@ -34,6 +35,9 @@ public sealed class MineBuddies : Mod
 				break;
 			case BuddyMessage.Orders:
 				BuddyOrders.Receive(reader, whoAmI);
+				break;
+			case BuddyMessage.Swing:
+				BuddyNet.ReceiveSwing(reader);
 				break;
 		}
 	}

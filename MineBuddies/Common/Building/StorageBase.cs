@@ -192,8 +192,10 @@ public static class StorageBase
 			int below = ShelfFloorRow(storey);      // this storey stands on here
 			int above = ShelfFloorRow(storey + 1);  // ...and is capped here (smaller Y)
 			var category = RowCategories[System.Math.Min(storey, RowCategories.Length - 1)];
-			// Side frame + background wall for this storey's rows.
-			for (int y = above; y <= below - 1; y++)
+			// Side frame + background wall for this storey's rows, emitted bottom-to-top so
+			// each wall is laid only once the row beneath it exists to back it (a wall is
+			// never hung in mid-air, mirroring the vanilla placement rule).
+			for (int y = below - 1; y >= above; y--)
 			{
 				bool doorway = y >= floor - 3 && y <= floor - 1;
 				if (!doorway)

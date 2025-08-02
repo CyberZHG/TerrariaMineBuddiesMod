@@ -356,6 +356,11 @@ public sealed class BotHands
 			return false;
 		if (item == null || item.IsAir || item.createWall <= WallID.None || !Ready || !CanReach(item, tile) || Building.PlayerHouse.Protects(tile.X, tile.Y))
 			return false;
+		// A wall is never hung in mid-air: like the vanilla player, place it only where a
+		// neighbouring tile or wall already backs it. A region of walls therefore has to
+		// rise from an existing edge (bottom-up off the floor), one supported cell at a time.
+		if (!WallSupported(tile))
+			return false;
 		WorldGen.PlaceWall(tile.X, tile.Y, item.createWall);
 		if (Main.tile[tile.X, tile.Y].WallType != item.createWall)
 			return false;
@@ -423,6 +428,16 @@ public sealed class BotHands
 		WorldGen.InWorld(tile.X, tile.Y, 2) && (Main.tile[tile.X, tile.Y].WallType > 0
 			|| Main.tile[tile.X - 1, tile.Y].HasTile || Main.tile[tile.X + 1, tile.Y].HasTile
 			|| Main.tile[tile.X, tile.Y - 1].HasTile || Main.tile[tile.X, tile.Y + 1].HasTile);
+
+	// The vanilla rule for placing a wall: at least one of the four orthogonal neighbours
+	// must already hold a tile or a wall, so the wall has something to back onto instead
+	// of floating in empty space.
+	public static bool WallSupported(Point tile) =>
+		WorldGen.InWorld(tile.X, tile.Y, 2) && (
+			Main.tile[tile.X - 1, tile.Y].HasTile || Main.tile[tile.X + 1, tile.Y].HasTile
+			|| Main.tile[tile.X, tile.Y - 1].HasTile || Main.tile[tile.X, tile.Y + 1].HasTile
+			|| Main.tile[tile.X - 1, tile.Y].WallType != WallID.None || Main.tile[tile.X + 1, tile.Y].WallType != WallID.None
+			|| Main.tile[tile.X, tile.Y - 1].WallType != WallID.None || Main.tile[tile.X, tile.Y + 1].WallType != WallID.None);
 
 	internal static bool TryPlaceTile(Item item, Point tile)
 	{
@@ -992,6 +1007,10 @@ public sealed class BotHands
 		lastWorkTick = Main.GameUpdateCount;
 		if (item.UseSound.HasValue)
 			SoundEngine.PlaySound(item.UseSound.Value, npc.Center);
+		// Tell clients to start the swing now, so the arm moves in step with the damage
+		// the host applies this same tick rather than lagging to the next State packet.
+		if (Main.netMode == NetmodeID.Server)
+			Systems.BuddyNet.BroadcastSwing(bot);
 	}
 
 	void PutAwayHeldItem()

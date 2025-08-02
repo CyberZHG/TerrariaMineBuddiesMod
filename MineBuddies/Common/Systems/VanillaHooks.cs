@@ -203,6 +203,12 @@ public sealed class VanillaHooks : ModSystem
 	{
 		avatar.position = body.position + new Vector2((body.width - avatar.width) / 2f, body.height - avatar.height);
 		avatar.velocity = body.velocity;
+		// PlayerFrame draws the jump/fall pose whenever velocity.Y != 0. The synced
+		// velocity can keep a small residual Y after the buddy has already landed, which
+		// would freeze it mid-jump while it walks; flatten it to the ground pose when a
+		// solid tile sits right under its feet.
+		if (avatar.velocity.Y != 0f && Collision.SolidCollision(new Vector2(avatar.position.X, avatar.position.Y + avatar.height), avatar.width, 1))
+			avatar.velocity.Y = 0f;
 		avatar.wet = body.wet;
 		try
 		{
