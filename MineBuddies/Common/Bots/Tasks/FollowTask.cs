@@ -25,6 +25,11 @@ public sealed class FollowTask : BotTask
 	const float MaxFollowScore = 100f;
 	const float EscalateTiles = 25f;
 	const float SlackTiles = 8f;
+	// Once a buddy is behind by its follow distance plus this, catching up is treated as
+	// urgent: it interrupts the task-commitment window (MinimumCommitmentTicks) so a busy
+	// buddy drops mining/looting to follow at once, instead of finishing its current job
+	// and only then setting off — which left it far behind when the player dove down.
+	const float UrgentTiles = 30f;
 	// When the player is holding something placeable they are probably building;
 	// buddies give the site a wide berth so they do not stand in the way.
 	const float BuildBackoffTiles = 20f;
@@ -39,7 +44,12 @@ public sealed class FollowTask : BotTask
 	const int WarpCandidates = 4;
 
 	bool catchingUp;
+	bool urgent;
 	uint lastWarpAt;
+
+	// True only while badly behind (see UrgentTiles), so Reconsider lets it break into a
+	// committed task; set each Evaluate.
+	public override bool IsUrgent => urgent;
 
 	Player Owner => Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers && Main.player[Bot.FollowPlayer] is { active: true, dead: false } player ? player : null;
 
@@ -49,6 +59,7 @@ public sealed class FollowTask : BotTask
 
 	public override float Evaluate()
 	{
+		urgent = false;
 		var owner = Owner;
 		if (owner == null || Bot.Npc == null || StorageBase.IsBuilder(Bot.Id))
 		{
@@ -72,6 +83,7 @@ public sealed class FollowTask : BotTask
 			catchingUp = true;
 		if (!catchingUp)
 			return 0f;
+		urgent = gap > keep + UrgentTiles;
 		float reach = MathHelper.Clamp((gap - keep) / EscalateTiles, 0f, 1f);
 		return MathHelper.Lerp(CatchUpScore, MaxFollowScore, reach);
 	}
