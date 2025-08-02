@@ -11,6 +11,16 @@ Keybinds: {
 	ToggleBuddyPlacing.DisplayName: Buddies: toggle placing
 }
 
+OrderBar: {
+	Mode: "Buddies: {0}"
+	Working: Working
+	Hold: Hold
+	DigOn: "Dig: on"
+	DigOff: "Dig: off"
+	PlaceOn: "Place: on"
+	PlaceOff: "Place: off"
+}
+
 Upgrade: {
 	Line: "{0} upgraded {1}: {2} → {3}"
 	None: (none)

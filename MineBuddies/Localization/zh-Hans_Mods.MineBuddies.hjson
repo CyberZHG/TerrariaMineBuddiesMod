@@ -11,6 +11,16 @@ Keybinds: {
 	ToggleBuddyPlacing.DisplayName: 伙伴：切换是否放置
 }
 
+OrderBar: {
+	Mode: "伙伴：{0}"
+	Working: 工作中
+	Hold: 原地待命
+	DigOn: "挖掘：开"
+	DigOff: "挖掘：关"
+	PlaceOn: "放置：开"
+	PlaceOff: "放置：关"
+}
+
 Upgrade: {
 	Line: "{0} 升级了{1}：{2} → {3}"
 	None: （无）

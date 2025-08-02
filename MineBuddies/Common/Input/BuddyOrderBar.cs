@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.GameContent;
+using Terraria.Localization;
 using Terraria.ModLoader;
 using Terraria.UI;
 using MineBuddies.Common.Systems;
@@ -23,12 +24,14 @@ public static class BuddyOrderBar
 
 	public const int Height = 24;
 
+	const string LocPrefix = "Mods.MineBuddies.OrderBar.";
+
 	public static float DrawRow(SpriteBatch sb, float x, float y)
 	{
 		float start = x;
-		x += Chip(sb, "Buddies: " + ModeName(BuddyOrders.Mode), x, y, ModeTone, BuddyOrders.CycleMode);
-		x += Chip(sb, BuddyOrders.NoDig ? "Dig: off" : "Dig: on", x, y, BuddyOrders.NoDig ? OffTone : OnTone, BuddyOrders.ToggleNoDig);
-		x += Chip(sb, BuddyOrders.NoPlace ? "Place: off" : "Place: on", x, y, BuddyOrders.NoPlace ? OffTone : OnTone, BuddyOrders.ToggleNoPlace);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)), x, y, ModeTone, BuddyOrders.CycleMode);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")), x, y, BuddyOrders.NoDig ? OffTone : OnTone, BuddyOrders.ToggleNoDig);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")), x, y, BuddyOrders.NoPlace ? OffTone : OnTone, BuddyOrders.ToggleNoPlace);
 		return x - start;
 	}
 
@@ -57,7 +60,7 @@ public static class BuddyOrderBar
 		return box.Width + ChipGap;
 	}
 
-	static string ModeName(OrderMode mode) => mode == OrderMode.Hold ? "Hold" : "Working";
+	static string ModeName(OrderMode mode) => Language.GetTextValue(LocPrefix + (mode == OrderMode.Hold ? "Hold" : "Working"));
 
 	static void DrawBorder(SpriteBatch sb, Rectangle r, Color c)
 	{
@@ -85,7 +88,7 @@ public sealed class BuddyOrderBarSystem : ModSystem
 	{
 		if (Main.gameMenu || !Main.playerInventory || Main.dedServ || !ModContent.GetInstance<Config.BuddyClientConfig>().ShowOrderStrip || !AnyBuddy())
 			return true;
-		BuddyOrderBar.DrawRow(Main.spriteBatch, 20f, Main.screenHeight - 72f);
+		BuddyOrderBar.DrawRow(Main.spriteBatch, 20f, Main.screenHeight - 44f);
 		return true;
 	}
 
