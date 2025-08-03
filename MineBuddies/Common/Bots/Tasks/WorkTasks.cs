@@ -52,7 +52,25 @@ public sealed class CraftTask : BotTask
 		|| recipe.requiredItem.Any(item => Planning.ResourceSources.IsWood(item.type));
 
 	bool NeedsHomeTrip(Recipe recipe) =>
-		recipe.requiredTile.Count > 0 && Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) > NearStationRange;
+		recipe.requiredTile.Count > 0
+		&& Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) > NearStationRange
+		&& !StationsNearby(recipe);
+
+	// Every station the recipe needs is already standing within reach of where the buddy
+	// is now, so it can craft on the spot (e.g. at a work bench it found out in the world)
+	// instead of trekking home.
+	bool StationsNearby(Recipe recipe)
+	{
+		foreach (var tile in recipe.requiredTile)
+		{
+			if (tile < 0)
+				continue;
+			if (Stations.LocateAnywhere(Bot.Faction, tile, Bot.CenterTile) is not Point station
+				|| Vector2.Distance(Bot.Center, station.ToWorldCoordinates()) > NearStationRange)
+				return false;
+		}
+		return true;
+	}
 
 	public override void Start()
 	{
