@@ -306,6 +306,14 @@ public sealed class BotBrain
 		bot.Avatar.pulley = bot.Motor.HoldsRope;
 		if (bot.Avatar.pulley)
 			bot.Avatar.pulleyDir = 1;
+		// Clear the use-style (raised/aiming) arm once no swing is in progress, so an idle
+		// buddy drops to the resting pose instead of keeping the last swing's arm up. The
+		// client draw path does this via ResetEffects; the host must do it explicitly.
+		if (bot.Avatar.itemAnimation <= 0)
+		{
+			bot.Avatar.SetCompositeArmFront(false, Player.CompositeArmStretchAmount.Full, 0f);
+			bot.Avatar.SetCompositeArmBack(false, Player.CompositeArmStretchAmount.Full, 0f);
+		}
 		try
 		{
 			bot.Avatar.PlayerFrame();
