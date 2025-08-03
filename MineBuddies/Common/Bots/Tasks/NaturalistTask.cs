@@ -10,9 +10,6 @@ namespace MineBuddies.Common.Bots.Tasks;
 public sealed class NaturalistTask : BotTask
 {
 	const float SightRadius = 16f * 50f;
-	// Generous enough to net a low-flying critter (ladybug, butterfly, firefly) from the
-	// ground a few tiles below, since the buddy cannot hover up to one that flutters.
-	const float NetReach = 16f * 5f;
 	const float CatchScore = 55f;
 
 	const int MinRamble = 60;
@@ -76,28 +73,33 @@ public sealed class NaturalistTask : BotTask
 			IsFinished = true;
 			return;
 		}
-		if (Vector2.Distance(Bot.Center, critter.Center) > NetReach)
+		var net = Inventory.Items(Avatar).FirstOrDefault(item => item.type is ItemID.BugNet or ItemID.GoldenBugNet);
+		if (net == null)
 		{
-			Bot.Motor.MoveTo(critter.Center, NetReach * 0.5f);
+			IsFinished = true;
+			return;
+		}
+		// Use the net's real swing reach (the same native swing-area test combat uses):
+		// if the critter is not within an actual swing, walk right up to it before
+		// catching, rather than netting it from across the gap.
+		if (!Bot.Hands.InMeleeReach(critter, net))
+		{
+			Bot.Motor.MoveTo(critter.Center, BotHands.MeleeReach(net) * 0.5f);
 			if (Bot.Motor.IsStalled)
 				IsFinished = true;
 			return;
 		}
 		Bot.Motor.Stop();
 		Bot.Motor.Face(critter.Center);
-		var net = Inventory.Items(Avatar).FirstOrDefault(item => item.type is ItemID.BugNet or ItemID.GoldenBugNet);
-		if (net != null)
+		// Swing the net, then land the catch halfway through the swing so there
+		// is a visible sweep rather than the critter just vanishing.
+		if (Bot.Hands.Ready)
 		{
-			// Swing the net, then land the catch halfway through the swing so there
-			// is a visible sweep rather than the critter just vanishing.
-			if (Bot.Hands.Ready)
-			{
-				Bot.Hands.SwingTool(net, critter.Center);
-				return;
-			}
-			if (Avatar.itemAnimation > Avatar.itemAnimationMax / 2)
-				return;
+			Bot.Hands.SwingTool(net, critter.Center);
+			return;
 		}
+		if (Avatar.itemAnimation > Avatar.itemAnimationMax / 2)
+			return;
 		var caught = new Item();
 		caught.SetDefaults(critter.catchItem);
 		critter.active = false;
