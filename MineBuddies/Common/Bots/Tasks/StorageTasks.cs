@@ -67,6 +67,7 @@ public sealed class StoreTask : ChestVisitTask
 	const float NearBase = 16f * 12f;
 	const float SurplusTreasurePriority = 45f;
 	const float StoreAfterDeathPriority = 82f;
+	const float HomeTidyPriority = 42f;
 
 	public StoreTask(Bot bot) : base(bot) { }
 
@@ -88,12 +89,22 @@ public sealed class StoreTask : ChestVisitTask
 		bool hasItemsToStore = Kit.ItemsToStore(Bot).Any();
 		if (atBase && Bot.StoreAfterDeath && !Bot.UpgradeAfterDeath && hasItemsToStore)
 			return StoreAfterDeathPriority;
+		// When the player is home (spawn or base), buddies use the downtime to tidy: take
+		// whatever surplus they carry to the shelves even if the bag is far from full,
+		// rather than hoarding it until it fills up.
+		if (hasItemsToStore && FollowedPlayerAtHome())
+			return Math.Max(score, HomeTidyPriority);
 		if (used < OpportunisticSlots || !hasItemsToStore || Bot.CommittedToMining && used < Inventory.MainSlotCount - 1)
 			return score;
 		if (used >= FullishSlots && (used >= Inventory.MainSlotCount - CrampedSlots || Kit.ItemsToStore(Bot).Count() >= MinimumStoreBatch))
 			return Math.Max(score, 60f + (used - FullishSlots) * 3f);
 		return Math.Max(score, atBase ? 40f : 0f);
 	}
+
+	bool FollowedPlayerAtHome() =>
+		Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers
+		&& Main.player[Bot.FollowPlayer] is { active: true } owner
+		&& StorageBase.WithinHomeZone(owner.Center);
 
 	protected override Chest PickChest()
 	{

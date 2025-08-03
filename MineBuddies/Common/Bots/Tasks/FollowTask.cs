@@ -43,7 +43,9 @@ public sealed class FollowTask : BotTask
 	const float WarpMarginPx = 32f;
 	const int WarpStepTiles = 8;
 	const int WarpVerticalSearchTiles = 40;
-	const int WarpCooldownTicks = 180;
+	// Short so a far-behind buddy catches up quickly; the warp still only fires when the
+	// buddy and its landing spot are both off every screen, so it stays unobserved.
+	const int WarpCooldownTicks = 60;
 	const int WarpCandidates = 4;
 
 	bool catchingUp;
