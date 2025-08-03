@@ -664,7 +664,11 @@ public sealed class BotMotor
 			return;
 		if (PathFinder.RemovableBlockerOnTop(tile.X, tile.Y, Abilities().CanChop) is not Point blocker)
 		{
-			if (bot.Hands.Dig(tile) == ToolResult.Unbreakable && !DangerSpots.DigRefused(tile.X, tile.Y))
+			// The refused-dig memory is for the pathfinder (route around a tile that truly
+			// can't be broken). It must NOT fire while tunnelling: the forced tunnel digs
+			// its own way, and marking a tunnel tile unbreakable for 10 minutes + resetting
+			// the path froze a following buddy mid-dig and left the tile avoided afterward.
+			if (bot.Hands.Dig(tile) == ToolResult.Unbreakable && !Tunneling && !DangerSpots.DigRefused(tile.X, tile.Y))
 			{
 				DangerSpots.RefuseDig(tile);
 				BotDiagnostics.Log(bot, $"cannot dig {TileQuery.TypeAt(tile)} at {tile}, routing around it");

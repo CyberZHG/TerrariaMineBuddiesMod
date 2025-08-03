@@ -128,10 +128,6 @@ public sealed class FollowTask : BotTask
 		// onto a reachable, also-unseen spot beside the player.
 		if (gap > FarWarpTiles && TryHiddenWarp(owner))
 			return;
-		// Never build just to keep up: following lays no bridges/platforms/pillars/ropes
-		// to close the gap (the motor resets this each tick, so assert it while catching
-		// up). It walks the player's own route, or tunnels as a last resort.
-		Bot.Motor.PlacementForbidden = true;
 		// Path to the player themselves (always reachable — they walked there),
 		// stopping at the follow distance. Targeting a fixed offset point instead
 		// often lands inside a wall underground, which made buddies dig needlessly.
@@ -139,6 +135,11 @@ public sealed class FollowTask : BotTask
 		// Last resort (case 1): no walk route to the player — tunnel.
 		if (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
 			Bot.Motor.TunnelTo(owner.Center, keep * 16f);
+		// Don't build just to keep up: while walking a normal route, lay no bridges/
+		// platforms/pillars/ropes to close the gap. But a tunnelling catch-up must still
+		// bridge a gap it is digging across, or the buddy freezes at the edge of a drop
+		// (the motor resets this each tick, so set it after deciding to tunnel).
+		Bot.Motor.PlacementForbidden = !Bot.Motor.Tunneling;
 	}
 
 	// Silent catch-up: no sound, no message. Only fires while the buddy is off every

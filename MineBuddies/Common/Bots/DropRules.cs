@@ -13,6 +13,9 @@ namespace MineBuddies.Common.Bots;
 public static class DropRules
 {
 	const float PlayerClaimRange = 16f * 18f;
+	// A player whose inventory is full cannot pick the item up anyway, so their claim
+	// shrinks to this and buddies may scoop loot much closer to them.
+	const float FullPlayerClaimRange = 16f * 4f;
 	const float BossClaimRange = 16f * 120f;
 	const uint BossGraceTicks = 30 * 60;
 
@@ -20,11 +23,33 @@ public static class DropRules
 
 	public static bool MayGrab(Bot bot, Item item, int itemIndex)
 	{
-		float nearestPlayer = NearestPlayerDistance(item.Center);
 		if (IsBossDrop(item))
-			return BossDropReady(itemIndex, nearestPlayer);
+			return BossDropReady(itemIndex, NearestPlayerDistance(item.Center));
 		bossDropFarSince.Remove(itemIndex);
-		return nearestPlayer > PlayerClaimRange;
+		return !ReservedForPlayer(item.Center);
+	}
+
+	// Ordinary loot is left for any player standing near it, so they get first pick —
+	// except a player with a full inventory, whose reach shrinks to FullPlayerClaimRange.
+	static bool ReservedForPlayer(Vector2 where)
+	{
+		foreach (var player in Main.player)
+		{
+			if (!player.active || player.dead)
+				continue;
+			float claim = InventoryFull(player) ? FullPlayerClaimRange : PlayerClaimRange;
+			if (Vector2.Distance(player.Center, where) <= claim)
+				return true;
+		}
+		return false;
+	}
+
+	static bool InventoryFull(Player player)
+	{
+		for (int slot = 0; slot < 50; slot++)
+			if (player.inventory[slot] == null || player.inventory[slot].IsAir)
+				return false;
+		return true;
 	}
 
 	static bool BossDropReady(int itemIndex, float nearestPlayer)
