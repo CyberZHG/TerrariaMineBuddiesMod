@@ -221,6 +221,54 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 		return null;
 	}
 
+	// Two-step craft-from-storage: when a gear upgrade's materials are partly on the
+	// shelves, withdraw the first missing ingredient (one WithdrawStep); once the bag
+	// holds them all, CraftedUpgrade above takes over and crafts it. Only near base, where
+	// the shelves are reachable.
+	static PlanStep CraftFromStorage(Bot bot)
+	{
+		if (!Shops.WithinShoppingTrip(bot, bot.Faction.BaseCenter))
+			return null;
+		foreach (var kind in KindsFor(bot))
+			foreach (var recipe in GearRecipes())
+			{
+				if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)))
+					continue;
+				if (!ImprovesKind(bot, recipe.createItem, kind) || Crafting.HasIngredients(bot.Avatar, recipe))
+					continue;
+				if (MaterialToWithdraw(bot, recipe) is (int type, int amount))
+					return new WithdrawStep(type, amount);
+			}
+		return null;
+	}
+
+	// For a recipe the bag can't yet satisfy, the first ingredient to pull from the
+	// warehouse — or null if any ingredient can't be met from bag + warehouse combined,
+	// so a recipe that could never be finished is never started.
+	static (int type, int amount)? MaterialToWithdraw(Bot bot, Terraria.Recipe recipe)
+	{
+		(int type, int amount)? first = null;
+		foreach (var required in recipe.requiredItem)
+		{
+			var types = RecipeIndex.AcceptedTypes(recipe, required);
+			int bag = Inventory.CountAny(bot.Avatar, types);
+			if (bag >= required.stack)
+				continue;
+			int stored = 0, pick = 0;
+			foreach (int type in types)
+			{
+				int have = BaseStorage.Count(bot.Faction, type);
+				stored += have;
+				if (pick == 0 && have > 0)
+					pick = type;
+			}
+			if (bag + stored < required.stack)
+				return null;
+			first ??= (pick, required.stack - bag);
+		}
+		return first;
+	}
+
 	static bool StillValid(Bot bot, PlanStep step) => step switch
 	{
 		CraftStep craft => Crafting.HasIngredients(bot.Avatar, craft.Recipe) && Improves(bot, craft.Recipe.createItem),
@@ -232,7 +280,7 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 	{
 		if (cache.TryGetValue(bot.Id, out var cached) && Terraria.Main.GameUpdateCount - cached.at < CacheTicks && StillValid(bot, cached.step))
 			return cached.step;
-		var step = StoredUpgrade(bot) ?? CraftedUpgrade(bot);
+		var step = StoredUpgrade(bot) ?? CraftedUpgrade(bot) ?? CraftFromStorage(bot);
 		cache[bot.Id] = (Terraria.Main.GameUpdateCount, step);
 		return step;
 	}
