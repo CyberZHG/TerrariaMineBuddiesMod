@@ -17,6 +17,12 @@ public sealed class FollowTask : BotTask
 	{
 	}
 
+	public override void Start()
+	{
+		base.Start();
+		noRouteSince = 0;
+	}
+
 	public override string NameKey => "Follow";
 
 	const float CatchUpScore = 30f;
@@ -47,10 +53,15 @@ public sealed class FollowTask : BotTask
 	// buddy and its landing spot are both off every screen, so it stays unobserved.
 	const int WarpCooldownTicks = 60;
 	const int WarpCandidates = 4;
+	// Keep looking for a walk/drop route this long before resorting to the tunnel, so a
+	// buddy takes a longer cave route rather than carving a vertical shaft the moment the
+	// first (small) search fails to reach the player.
+	const int TunnelPatienceTicks = 90;
 
 	bool catchingUp;
 	bool urgent;
 	uint lastWarpAt;
+	uint noRouteSince;
 
 	// True only while badly behind (see UrgentTiles), so Reconsider lets it break into a
 	// committed task; set each Evaluate.
@@ -134,9 +145,19 @@ public sealed class FollowTask : BotTask
 		// stopping at the follow distance. Targeting a fixed offset point instead
 		// often lands inside a wall underground, which made buddies dig needlessly.
 		Bot.Motor.MoveTo(owner.Center, keep * 16f);
-		// Last resort (case 1): no walk route to the player — tunnel.
+		// Only tunnel as a genuine last resort: while the walk search keeps failing, let it
+		// keep trying (it escalates to a whole-route search and greedily walks toward the
+		// player meanwhile) for TunnelPatienceTicks before carving a shaft — otherwise a
+		// buddy digs straight down even when a longer cave route would reach the player.
 		if (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
-			Bot.Motor.TunnelTo(owner.Center, keep * 16f);
+		{
+			if (noRouteSince == 0)
+				noRouteSince = Main.GameUpdateCount;
+			if (Main.GameUpdateCount - noRouteSince > TunnelPatienceTicks)
+				Bot.Motor.TunnelTo(owner.Center, keep * 16f);
+		}
+		else
+			noRouteSince = 0;
 		// Don't build just to keep up: while walking a normal route, lay no bridges/
 		// platforms/pillars/ropes to close the gap. But a tunnelling catch-up must still
 		// bridge a gap it is digging across, or the buddy freezes at the edge of a drop
