@@ -68,9 +68,21 @@ public static class Equipment
 	public static int AccessoryScore(Item item) =>
 		item == null || item.IsAir || !item.accessory || item.vanity || item.type == ItemID.ClothierVoodooDoll
 			? 0
-			: 1 + item.defense * 10 + System.Math.Max(0, item.rare) * 5 + (item.wingSlot > 0 ? WingPreference : 0);
+			: 1 + item.defense * 10 + System.Math.Max(0, item.rare) * 5 + (item.wingSlot > 0 ? WingPreference : 0)
+				+ (MoveSpeedAccessories.Contains(item.type) ? MovePreference : 0);
 
 	const int WingPreference = 60;
+	// Movement-speed accessories are worth wearing for how much they help a buddy keep up
+	// and get around, so they rank well above a plain stat trinket (but still below wings).
+	const int MovePreference = 40;
+
+	static readonly System.Collections.Generic.HashSet<int> MoveSpeedAccessories = new()
+	{
+		ItemID.Aglet, ItemID.AnkletoftheWind, ItemID.Magiluminescence,
+		ItemID.HermesBoots, ItemID.FlurryBoots, ItemID.SailfishBoots,
+		ItemID.FairyBoots, ItemID.SpectreBoots, ItemID.LightningBoots, ItemID.FrostsparkBoots,
+		ItemID.TerrasparkBoots, ItemID.AmphibianBoots
+	};
 
 	static bool WearsOtherWings(Player avatar, int exceptSlot)
 	{

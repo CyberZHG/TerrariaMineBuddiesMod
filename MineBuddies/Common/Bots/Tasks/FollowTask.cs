@@ -184,12 +184,14 @@ public sealed class FollowTask : BotTask
 		return true;
 	}
 
-	// A standing spot just past the player's view box, on the buddy's side so it keeps
-	// approaching, at roughly the player's depth. Returns the feet (bottom-centre) in
-	// world coordinates, or null if nothing clear and hidden was found.
+	// A standing spot just past the player's view box, on the side the buddy is already
+	// trailing from — taken from the buddy→player distance vector, not the player's facing
+	// (which flips the moment they turn their head) — so the warp pulls the buddy in and
+	// closes the gap rather than dropping it out in front. Returns the feet (bottom-centre)
+	// in world coordinates, or null if nothing clear and hidden was found.
 	static Vector2? FindHiddenSpotBeside(Player owner, NPC body)
 	{
-		int side = body.Center.X <= owner.Center.X ? -1 : 1;
+		int side = body.Center.X < owner.Center.X ? -1 : 1;
 		int aroundY = (int)((owner.position.Y + owner.height) / 16f);
 		int bodyRows = (int)Math.Ceiling(body.height / 16f);
 		for (int candidate = 0; candidate < WarpCandidates; candidate++)

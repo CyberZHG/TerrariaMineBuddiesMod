@@ -61,6 +61,9 @@ public sealed class NaturalistTask : BotTask
 
 	public override void Tick()
 	{
+		// Chasing a critter is never worth laying bridges/platforms/ropes for — if it
+		// can't be reached by walking, let it go (the motor resets this each tick).
+		Bot.Motor.PlacementForbidden = true;
 		if (ramble is Vector2 meadow)
 		{
 			Bot.Motor.MoveTo(meadow, 32f);
