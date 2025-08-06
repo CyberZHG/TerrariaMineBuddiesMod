@@ -221,52 +221,30 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 		return null;
 	}
 
-	// Two-step craft-from-storage: when a gear upgrade's materials are partly on the
-	// shelves, withdraw the first missing ingredient (one WithdrawStep); once the bag
-	// holds them all, CraftedUpgrade above takes over and crafts it. Only near base, where
-	// the shelves are reachable.
+	// Craft an upgrade from what the base already holds, working the whole chain — e.g.
+	// withdraw ore from the shelves, smelt it into bars, then craft the pickaxe. The
+	// recursive obtainer resolves that for a gear type that would improve a slot; only a
+	// craft/withdraw step is taken, so a self-upgrade draws on stored materials instead of
+	// trekking off to mine or hunt for them. Only near base, where the shelves and
+	// stations are reachable.
 	static PlanStep CraftFromStorage(Bot bot)
 	{
 		if (!Shops.WithinShoppingTrip(bot, bot.Faction.BaseCenter))
 			return null;
 		foreach (var kind in KindsFor(bot))
-			foreach (var recipe in GearRecipes())
-			{
-				if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)))
-					continue;
-				if (!ImprovesKind(bot, recipe.createItem, kind) || Crafting.HasIngredients(bot.Avatar, recipe))
-					continue;
-				if (MaterialToWithdraw(bot, recipe) is (int type, int amount))
-					return new WithdrawStep(type, amount);
-			}
-		return null;
-	}
-
-	// For a recipe the bag can't yet satisfy, the first ingredient to pull from the
-	// warehouse — or null if any ingredient can't be met from bag + warehouse combined,
-	// so a recipe that could never be finished is never started.
-	static (int type, int amount)? MaterialToWithdraw(Bot bot, Terraria.Recipe recipe)
-	{
-		(int type, int amount)? first = null;
-		foreach (var required in recipe.requiredItem)
 		{
-			var types = RecipeIndex.AcceptedTypes(recipe, required);
-			int bag = Inventory.CountAny(bot.Avatar, types);
-			if (bag >= required.stack)
+			var improving = GearRecipes()
+				.Where(recipe => !recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)) && ImprovesKind(bot, recipe.createItem, kind))
+				.Select(recipe => recipe.createItem.type)
+				.Distinct()
+				.ToArray();
+			if (improving.Length == 0)
 				continue;
-			int stored = 0, pick = 0;
-			foreach (int type in types)
-			{
-				int have = BaseStorage.Count(bot.Faction, type);
-				stored += have;
-				if (pick == 0 && have > 0)
-					pick = type;
-			}
-			if (bag + stored < required.stack)
-				return null;
-			first ??= (pick, required.stack - bag);
+			var step = ProgressionPlanner.ObtainGear(bot, improving);
+			if (step is CraftStep or WithdrawStep)
+				return step;
 		}
-		return first;
+		return null;
 	}
 
 	static bool StillValid(Bot bot, PlanStep step) => step switch
