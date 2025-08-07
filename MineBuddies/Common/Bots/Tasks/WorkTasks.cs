@@ -45,7 +45,7 @@ public sealed class CraftTask : BotTask
 		return 55f + Traits.Building * 25f;
 	}
 
-	const float NearStationRange = 16f * 70f;
+	const float NearStationRange = Planning.Stations.ReachableStationDistance;
 
 	static bool UsesWood(Recipe recipe) =>
 		recipe.acceptedGroups.Contains(Terraria.ID.RecipeGroupID.Wood)

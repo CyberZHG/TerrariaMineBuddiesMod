@@ -189,7 +189,11 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 		Equipment.PowerOf(item, kind) > Equipment.BestPower(bot.Avatar, kind);
 
 	public static List<Terraria.Recipe> GearRecipes() => gearRecipes ??= Terraria.Main.recipe.Take(Terraria.Recipe.numRecipes)
-		.Where(recipe => recipe.createItem.headSlot >= 0 || recipe.createItem.bodySlot >= 0 || recipe.createItem.legSlot >= 0 || recipe.createItem.pick > 0 || recipe.createItem.damage > 0)
+		// Held/worn gear only (maxStack == 1): this keeps real pickaxes, weapons and armour
+		// but drops thrown consumables like Holy Water or Explosive Bunny, which have damage
+		// yet are not a weapon a buddy equips — chasing them just burned stored materials.
+		.Where(recipe => recipe.createItem.maxStack == 1
+			&& (recipe.createItem.headSlot >= 0 || recipe.createItem.bodySlot >= 0 || recipe.createItem.legSlot >= 0 || recipe.createItem.pick > 0 || recipe.createItem.damage > 0))
 		.ToList();
 
 	static PlanStep StoredUpgrade(Bot bot)
@@ -231,19 +235,29 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 	{
 		if (!Shops.WithinShoppingTrip(bot, bot.Faction.BaseCenter))
 			return null;
+		// Check each improving gear piece on its own and take the first whose chain
+		// resolves to a craft/withdraw from what the base holds (withdraw ore -> smelt
+		// bars -> craft). Asking the obtainer for "the best of all options" could instead
+		// come back wanting to mine for a higher tier whose ore isn't stored, which would
+		// hide the lower tier the shelves can already make.
 		foreach (var kind in KindsFor(bot))
-		{
-			var improving = GearRecipes()
-				.Where(recipe => !recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)) && ImprovesKind(bot, recipe.createItem, kind))
-				.Select(recipe => recipe.createItem.type)
-				.Distinct()
-				.ToArray();
-			if (improving.Length == 0)
-				continue;
-			var step = ProgressionPlanner.ObtainGear(bot, improving);
-			if (step is CraftStep or WithdrawStep)
-				return step;
-		}
+			foreach (var recipe in GearRecipes())
+			{
+				if (recipe.requiredItem.Any(item => ResourceSources.IsWood(item.type)) || !ImprovesKind(bot, recipe.createItem, kind))
+					continue;
+				var step = ProgressionPlanner.Obtain(bot, recipe.createItem.type, 1);
+				// A step that wants to craft a crafting station is a dead end — buddies never
+				// make or place stations, so an upgrade that bottlenecks on a furnace/anvil
+				// they can't reach is skipped for one whose chain uses the stations already
+				// standing (if the station is reachable, Obtain returns the real craft, not this).
+				if (step is CraftStep bottleneck && Bots.Tasks.CraftTask.IsPortableStation(bottleneck.Recipe.createItem))
+					continue;
+				if (step is CraftStep or WithdrawStep)
+				{
+					BotDiagnostics.Log(bot, $"upgrading {kind} to {recipe.createItem.Name} from stored materials ({step})");
+					return step;
+				}
+			}
 		return null;
 	}
 

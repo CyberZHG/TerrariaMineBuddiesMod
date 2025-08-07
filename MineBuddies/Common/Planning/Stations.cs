@@ -11,6 +11,7 @@ namespace MineBuddies.Common.Planning;
 public static class Stations
 {
 	public const int BaseHalfWidth = 8;
+	const int SpawnStationRadius = 90;
 	const int BaseRowsAbove = 6;
 	const int BaseRowsBelow = 2;
 	const int CacheTicks = 60;
@@ -89,6 +90,13 @@ public static class Stations
 			? Enumerable.Range(settlement.Left, settlement.Right - settlement.Left + 1).Select(x => (x, top: settlement.Top, bottom: settlement.Floor))
 			: Enumerable.Range(origin.X - BaseHalfWidth, BaseHalfWidth * 2 + 1).Select(x => (x, top: origin.Y - BaseRowsAbove, bottom: origin.Y + BaseRowsBelow));
 		columns = columns.Concat(OutdoorColumns(faction).Select(x => (x, top: World.TileQuery.SurfaceY(x) - BaseRowsAbove, bottom: World.TileQuery.SurfaceY(x) + BaseRowsBelow)));
+		// Also sweep around the world spawn, where the player keeps their crafting stations
+		// (the storage base is built right next to it). Crafting stations are not tracked
+		// by the knowledge system and sit outside the narrow base box, so without this the
+		// planner never sees the furnace/anvil the buddies actually craft at and keeps
+		// trying to make its own (which they never do).
+		columns = columns.Concat(Enumerable.Range(Main.spawnTileX - SpawnStationRadius, SpawnStationRadius * 2 + 1)
+			.Select(x => (x, top: Main.spawnTileY - SpawnStationRadius, bottom: Main.spawnTileY + SpawnStationRadius)));
 		foreach (var (x, top, bottom) in columns)
 		{
 			for (int y = top; y <= bottom; y++)
@@ -140,8 +148,16 @@ public static class Stations
 		Locate(faction, tileType)
 		?? Systems.BotWorldSystem.KnowledgeOf(faction).NearestKnown(from, new HashSet<int> { tileType }, new HashSet<Point>(), IsWorldOnly(tileType) ? WorldStationSearchRadius : RemoteStationSearchRadius);
 
+	// How far a buddy will walk to a crafting station it found in the world (matches
+	// CraftTask's travel reach), so the planner treats a nearby furnace/anvil as usable
+	// rather than deciding one must be crafted.
+	public const float ReachableStationDistance = 16f * 90f;
+
 	public static bool IsReachableStation(Faction faction, int tileType, Point from) =>
-		BaseHas(faction, tileType) || (IsWorldOnly(tileType) && LocateAnywhere(faction, tileType, from) != null);
+		BaseHas(faction, tileType)
+		|| (IsWorldOnly(tileType) && LocateAnywhere(faction, tileType, from) != null)
+		|| LocateAnywhere(faction, tileType, from) is Point station
+			&& Microsoft.Xna.Framework.Vector2.Distance(from.ToWorldCoordinates(), station.ToWorldCoordinates()) <= ReachableStationDistance;
 
 	public static IReadOnlyList<int> ItemsPlacing(int tileType)
 	{
