@@ -184,20 +184,24 @@ public sealed class FollowTask : BotTask
 		return true;
 	}
 
-	// A standing spot just past the player's view box, on the side the buddy is already
-	// trailing from — taken from the buddy→player distance vector, not the player's facing
-	// (which flips the moment they turn their head) — so the warp pulls the buddy in and
-	// closes the gap rather than dropping it out in front. Returns the feet (bottom-centre)
+	// A standing spot just past the player's view box, along the direction the buddy is
+	// already trailing from — taken from the buddy→player vector, so a buddy left above
+	// warps in above, one to the side stays to that side. This only closes the gap along
+	// the approach; it never drops the buddy out in front. Returns the feet (bottom-centre)
 	// in world coordinates, or null if nothing clear and hidden was found.
 	static Vector2? FindHiddenSpotBeside(Player owner, NPC body)
 	{
-		int side = body.Center.X < owner.Center.X ? -1 : 1;
-		int aroundY = (int)((owner.position.Y + owner.height) / 16f);
+		var toward = body.Center - owner.Center;
+		if (toward.LengthSquared() < 1f)
+			toward = new Vector2(body.direction, 0f);
+		toward.Normalize();
+		float edge = ViewEdgeDistance(toward);
 		int bodyRows = (int)Math.Ceiling(body.height / 16f);
 		for (int candidate = 0; candidate < WarpCandidates; candidate++)
 		{
-			float offset = PlayerView.HalfWidthPx + WarpMarginPx + candidate * WarpStepTiles * 16f;
-			int x = (int)((owner.Center.X + side * offset) / 16f);
+			var target = owner.Center + toward * (edge + WarpMarginPx + candidate * WarpStepTiles * 16f);
+			int x = (int)(target.X / 16f);
+			int aroundY = (int)(target.Y / 16f);
 			if (FindGroundColumn(x, aroundY, bodyRows) is not int feetY)
 				continue;
 			var feet = new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f);
@@ -205,6 +209,15 @@ public sealed class FollowTask : BotTask
 				return feet;
 		}
 		return null;
+	}
+
+	// Distance from the player's centre out to the edge of their view box along a unit
+	// direction, so a candidate placed just beyond it is hidden whichever way it lies.
+	static float ViewEdgeDistance(Vector2 unit)
+	{
+		float byWidth = Math.Abs(unit.X) > 0.0001f ? PlayerView.HalfWidthPx / Math.Abs(unit.X) : float.MaxValue;
+		float byHeight = Math.Abs(unit.Y) > 0.0001f ? PlayerView.HalfHeightPx / Math.Abs(unit.Y) : float.MaxValue;
+		return Math.Min(byWidth, byHeight);
 	}
 
 	static int? FindGroundColumn(int x, int aroundY, int bodyRows)

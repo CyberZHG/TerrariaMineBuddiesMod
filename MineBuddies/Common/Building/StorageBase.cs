@@ -91,12 +91,16 @@ public static class StorageBase
 			claims.Remove(tile);
 	}
 
+	// Storey 0 is the bottom shelf; the order runs most-used (lowest, easiest to reach for
+	// a buddy and the categories it deposits/withdraws constantly) to least-used (highest).
+	// Ores sit on the very bottom, crafting materials just above, then blocks and the
+	// combat/fishing consumables, then the occasional gear, then decorative odds and ends.
 	public static readonly BuddyShelfCategory[] RowCategories =
 	{
-		BuddyShelfCategory.Weapons, BuddyShelfCategory.Tools, BuddyShelfCategory.Armor, BuddyShelfCategory.Accessories,
-		BuddyShelfCategory.Ores, BuddyShelfCategory.Critters, BuddyShelfCategory.Furniture, BuddyShelfCategory.Blocks,
-		BuddyShelfCategory.Potions, BuddyShelfCategory.Ammo, BuddyShelfCategory.Dyes, BuddyShelfCategory.Bait,
-		BuddyShelfCategory.Materials, BuddyShelfCategory.Misc
+		BuddyShelfCategory.Ores, BuddyShelfCategory.Materials, BuddyShelfCategory.Blocks, BuddyShelfCategory.Potions,
+		BuddyShelfCategory.Ammo, BuddyShelfCategory.Bait, BuddyShelfCategory.Weapons, BuddyShelfCategory.Tools,
+		BuddyShelfCategory.Armor, BuddyShelfCategory.Accessories, BuddyShelfCategory.Critters, BuddyShelfCategory.Dyes,
+		BuddyShelfCategory.Furniture, BuddyShelfCategory.Misc
 	};
 
 	public static void Reset()
@@ -273,7 +277,10 @@ public static class StorageBase
 			BuildOpKind.Platform => tile.HasTile && Main.tileSolidTop[tile.TileType],
 			BuildOpKind.Door => DoorNear(op.Tile),
 			BuildOpKind.Chest or BuildOpKind.FreeChest => ChestNear(op.Tile),
-			BuildOpKind.Sign or BuildOpKind.FreeSign => SignNear(op.Tile),
+			// A category sign must also read the right label, so if the shelf order changes
+			// the signs are re-written to match (not just "a sign exists").
+			BuildOpKind.Sign => SignReads(op.Tile, SignText(op.Category)),
+			BuildOpKind.FreeSign => SignReads(op.Tile, FreeSignText()),
 			_ => true
 		};
 	}
@@ -294,6 +301,12 @@ public static class StorageBase
 
 	static bool ChestNear(Point tile) => FindChest(tile) != null;
 	static bool SignNear(Point tile) => FindSign(tile.X, tile.Y) >= 0;
+
+	static bool SignReads(Point tile, string expected)
+	{
+		int id = FindSign(tile.X, tile.Y);
+		return id >= 0 && Main.sign[id] is { } sign && sign.text == expected;
+	}
 
 	public static Chest FindChest(Point tile)
 	{
