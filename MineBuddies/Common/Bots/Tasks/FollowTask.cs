@@ -168,10 +168,16 @@ public sealed class FollowTask : BotTask
 	// Silent catch-up: no sound, no message. Only fires while the buddy is off every
 	// screen, and only onto a spot that is also off every screen, so nobody sees it
 	// appear or disappear.
+	// For a couple of minutes after a buddy dies it should walk back rather than blink to
+	// the player, so the warp is held off for this long after the death tick.
+	const uint WarpSuppressAfterDeathTicks = 2 * 60 * 60;
+
 	bool TryHiddenWarp(Player owner)
 	{
 		var body = Bot.Npc;
 		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
+			return false;
+		if (Bot.Vitals.DeathAt != 0 && Main.GameUpdateCount - Bot.Vitals.DeathAt < WarpSuppressAfterDeathTicks)
 			return false;
 		if (FindHiddenSpotBeside(owner, body) is not Vector2 feet)
 			return false;

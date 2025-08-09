@@ -65,7 +65,7 @@ public sealed class BuddyOrders : ModSystem
 			Send(mode, noDig, noPlace, toClient: -1, query: false);
 	}
 
-	public static void CycleMode() => Request((OrderMode)(((byte)Mode + 1) % 3), NoDig, NoPlace);
+	public static void CycleMode() => Request((OrderMode)(((byte)Mode + 1) % 2), NoDig, NoPlace);
 	public static void SetMode(OrderMode mode) => Request(mode, NoDig, NoPlace);
 	public static void ToggleNoDig() => Request(Mode, !NoDig, NoPlace);
 	public static void ToggleNoPlace() => Request(Mode, NoDig, !NoPlace);

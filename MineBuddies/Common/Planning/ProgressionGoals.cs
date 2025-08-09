@@ -252,6 +252,11 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 				// standing (if the station is reachable, Obtain returns the real craft, not this).
 				if (step is CraftStep bottleneck && Bots.Tasks.CraftTask.IsPortableStation(bottleneck.Recipe.createItem))
 					continue;
+				// Don't pile onto a material a faction-mate is already withdrawing for its own
+				// upgrade — wait and re-check what the shelves hold once they have taken their
+				// share, so one buddy does not sweep all the ore and starve the rest.
+				if (step is WithdrawStep withdraw && MateWithdrawing(bot, withdraw.ItemType))
+					continue;
 				if (step is CraftStep or WithdrawStep)
 				{
 					BotDiagnostics.Log(bot, $"upgrading {kind} to {recipe.createItem.Name} from stored materials ({step})");
@@ -260,6 +265,10 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 			}
 		return null;
 	}
+
+	static bool MateWithdrawing(Bot bot, int itemType) =>
+		Systems.BotWorldSystem.Bots.Any(mate => mate != bot && mate.FactionId == bot.FactionId && mate.IsAlive
+			&& mate.Brain.Plan is WithdrawStep other && other.ItemType == itemType);
 
 	static bool StillValid(Bot bot, PlanStep step) => step switch
 	{

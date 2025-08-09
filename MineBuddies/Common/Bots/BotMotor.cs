@@ -320,7 +320,7 @@ public sealed class BotMotor
 			Steer(npc, target, ref moveDirection, ref wantsJump, ref jumpHoldTicks);
 		else
 			moveDirection = EscapeHazard(npc);
-		if (StandingInHazard() && EscapeHazard(npc) is int away && away != 0)
+		if ((StandingInHazard() || OnBurningTile(npc)) && EscapeHazard(npc) is int away && away != 0)
 		{
 			moveDirection = away;
 			wantsJump = npc.velocity.Y == 0f;
@@ -1077,18 +1077,38 @@ public sealed class BotMotor
 	int EscapeHazard(NPC npc)
 	{
 		var feet = PathFinder.FeetOf(npc);
-		if (!PathFinder.NearHurtfulTile(feet.X, feet.Y))
+		if (!PathFinder.NearHurtfulTile(feet.X, feet.Y) && !BurnsOnContact(feet.X, feet.Y))
 			return 0;
 		for (int distance = 1; distance <= HazardEscapeSearch; distance++)
 		{
 			foreach (int dir in new[] { -1, 1 })
 			{
 				int x = feet.X + dir * distance;
-				if (TileQuery.CanStandOn(x, feet.Y + 1) && !TileQuery.IsSolid(x, feet.Y) && !PathFinder.NearHurtfulTile(x, feet.Y))
+				if (TileQuery.CanStandOn(x, feet.Y + 1) && !TileQuery.IsSolid(x, feet.Y) && !PathFinder.NearHurtfulTile(x, feet.Y) && !BurnsOnContact(x, feet.Y))
 					return dir;
 			}
 		}
 		return 0;
+	}
+
+	// Meteorite and hellstone burn anyone without fire-walk protection (Obsidian Skull and
+	// its upgrades), so a buddy that lacks it treats standing on them as a hazard and steps
+	// off; one that has the protection may stand and mine them freely.
+	bool BurnsOnContact(int x, int feetY)
+	{
+		if (bot.Avatar.fireWalk)
+			return false;
+		for (int cx = x - 1; cx <= x + 2; cx++)
+			for (int cy = feetY - 1; cy <= feetY + 1; cy++)
+				if (WorldGen.InWorld(cx, cy, 5) && Main.tile[cx, cy].HasTile && Main.tile[cx, cy].TileType is TileID.Meteorite or TileID.Hellstone)
+					return true;
+		return false;
+	}
+
+	bool OnBurningTile(NPC npc)
+	{
+		var feet = PathFinder.FeetOf(npc);
+		return BurnsOnContact(feet.X, feet.Y);
 	}
 
 	void SteerGreedy(NPC npc, Vector2 target, Vector2 delta, ref int moveDirection, ref bool wantsJump)

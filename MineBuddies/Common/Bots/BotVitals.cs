@@ -134,8 +134,13 @@ public sealed class BotVitals
 
 	const int MinimumRespawnLife = 100;
 
+	// The tick the buddy last died, so the catch-up warp can hold off for a while after a
+	// respawn (it should walk back, not blink to the player the instant it is reborn).
+	public uint DeathAt { get; private set; }
+
 	public void OnDeath()
 	{
+		DeathAt = Main.GameUpdateCount;
 		for (int i = 0; i < Player.MaxBuffs; i++)
 		{
 			if (Avatar.buffType[i] <= 0 || !Main.persistentBuff[Avatar.buffType[i]])
