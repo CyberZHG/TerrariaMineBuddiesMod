@@ -30,12 +30,19 @@ public sealed class RecallHomeTask : BotTask
 	{
 		if (Bot.Npc == null || !CarriesRecall(Avatar) || InBossFight())
 			return 0f;
+		// Already in the home area (the followed player's spawn): don't keep mirroring at
+		// the respawn point — store or get on with work instead of looping on the mirror.
+		if (Vector2.Distance(Bot.Center, Systems.BotWorldSystem.RespawnFeet(Bot)) < SpawnRadiusTiles * 16f)
+			return 0f;
 		if (OwnerDeadAndSafe())
 			return RegroupScore;
-		if (Inventory.IsNearlyFull(Avatar))
-			return FullScore;
 		if (OwnerMirroredToSpawn())
 			return RegroupScore;
+		// Offloading a full bag is a convenience, not an escape: never do it while hurt
+		// (the buddy stays and heals/fights with the player) or where the player can watch
+		// the teleport — keep the mirror off-screen like the catch-up warp.
+		if (Inventory.IsNearlyFull(Avatar) && HealthFraction >= Traits.FleeHealthFraction && !World.PlayerView.AnyoneSees(Bot.Center))
+			return FullScore;
 		return 0f;
 	}
 

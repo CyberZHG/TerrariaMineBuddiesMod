@@ -355,8 +355,19 @@ public sealed class BotWorldSystem : ModSystem
 
 	public static Vector2 RespawnFeet(Bot bot)
 	{
-		int x = Utils.Clamp(Main.spawnTileX, 10, Main.maxTilesX - 10);
-		int y = Main.spawnTileY;
+		// Respawn/recall to the followed player's own spawn point (their bed) so a buddy
+		// regroups where the player does after a death or mirror, falling back to the
+		// world spawn when that player has no bed set.
+		int sx = Main.spawnTileX, sy = Main.spawnTileY;
+		if (bot.FollowPlayer >= 0 && bot.FollowPlayer < Main.maxPlayers
+			&& Main.player[bot.FollowPlayer] is { active: true } owner
+			&& owner.SpawnX >= 0 && WorldGen.InWorld(owner.SpawnX, owner.SpawnY, 10))
+		{
+			sx = owner.SpawnX;
+			sy = owner.SpawnY;
+		}
+		int x = Utils.Clamp(sx, 10, Main.maxTilesX - 10);
+		int y = sy;
 		return new Vector2(x * 16f + 8f, (y + 1) * 16f);
 	}
 
