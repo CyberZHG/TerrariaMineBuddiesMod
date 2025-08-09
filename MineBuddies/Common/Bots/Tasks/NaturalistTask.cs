@@ -18,6 +18,13 @@ public sealed class NaturalistTask : BotTask
 	NPC critter;
 	Vector2? ramble;
 
+	// Critters we couldn't reach lately, remembered so we stop re-chasing the same
+	// unreachable one every reconsider and move on to another (or other work).
+	readonly System.Collections.Generic.Dictionary<int, uint> ignored = new();
+	const uint IgnoreTicks = 30 * 60;
+
+	bool Ignored(int whoAmI) => ignored.TryGetValue(whoAmI, out uint at) && Main.GameUpdateCount - at < IgnoreTicks;
+
 	public NaturalistTask(Bot bot) : base(bot) { }
 
 	public override string NameKey => "Catch";
@@ -36,7 +43,7 @@ public sealed class NaturalistTask : BotTask
 		// Anything the net can catch (catchItem > 0) counts, not only the "critter
 		// companionship" set: that set leaves out the bait critters (worms, grubby,
 		// sluggy, buggy, grasshoppers), which buddies should also scoop up.
-		critter = Main.npc.Where(npc => npc.active && npc.catchItem > 0 && !npc.SpawnedFromStatue
+		critter = Main.npc.Where(npc => npc.active && npc.catchItem > 0 && !npc.SpawnedFromStatue && !Ignored(npc.whoAmI)
 				&& Inventory.Count(Avatar, npc.catchItem) == 0 && !AlreadyCaged(npc.catchItem)
 				&& Vector2.Distance(npc.Center, Bot.Center) < SightRadius)
 			.OrderBy(npc => Vector2.Distance(npc.Center, Bot.Center)).FirstOrDefault();
@@ -89,7 +96,12 @@ public sealed class NaturalistTask : BotTask
 		{
 			Bot.Motor.MoveTo(critter.Center, BotHands.MeleeReach(net) * 0.5f);
 			if (Bot.Motor.IsStalled)
+			{
+				// Can't get to this one (it flew off, or it's walled away) — remember it so
+				// we don't keep chasing the same critter, and let another be picked.
+				ignored[critter.whoAmI] = Main.GameUpdateCount;
 				IsFinished = true;
+			}
 			return;
 		}
 		Bot.Motor.Stop();

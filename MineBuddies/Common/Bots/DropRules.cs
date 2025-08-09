@@ -26,16 +26,17 @@ public static class DropRules
 		if (IsBossDrop(item))
 			return BossDropReady(itemIndex, NearestPlayerDistance(item.Center));
 		bossDropFarSince.Remove(itemIndex);
-		return !ReservedForPlayer(item.Center);
+		return !ReservedForPlayer(item.Center, item);
 	}
 
 	// Ordinary loot is left for any player standing near it, so they get first pick —
-	// except a player with a full inventory, whose reach shrinks to FullPlayerClaimRange.
-	static bool ReservedForPlayer(Vector2 where)
+	// except a player with a full inventory (reach shrinks to FullPlayerClaimRange), or a
+	// permanent-boost item a maxed player can no longer use (then they do not claim it).
+	static bool ReservedForPlayer(Vector2 where, Item item)
 	{
 		foreach (var player in Main.player)
 		{
-			if (!player.active || player.dead)
+			if (!player.active || player.dead || !PlayerWantsItem(player, item))
 				continue;
 			float claim = InventoryFull(player) ? FullPlayerClaimRange : PlayerClaimRange;
 			if (Vector2.Distance(player.Center, where) <= claim)
@@ -43,6 +44,18 @@ public static class DropRules
 		}
 		return false;
 	}
+
+	const int LifeCrystalCap = 400;
+	const int LifeFruitCap = 500;
+
+	// A Life Crystal is useless once a player is at the 400 cap, a Life Fruit once at 500,
+	// so a maxed player no longer reserves them and buddies may grab/mine them freely.
+	static bool PlayerWantsItem(Player player, Item item) => item.type switch
+	{
+		ItemID.LifeCrystal => player.statLifeMax2 < LifeCrystalCap,
+		ItemID.LifeFruit => player.statLifeMax2 < LifeFruitCap,
+		_ => true
+	};
 
 	static bool InventoryFull(Player player)
 	{
