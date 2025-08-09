@@ -40,6 +40,10 @@ public sealed class BannerDelivery : GlobalItem
 	{
 		if (item.createTile != TileID.Banners || source is not EntitySource_Loot { Entity: NPC npc } || BannerCredit.KillerOf(npc) is not Bot killer)
 			return;
-		item.Center = killer.Npc.Center;
+		// Send a buddy's banner drop to the player it follows, so banners end up with the
+		// player (to hang as they like) rather than the buddy.
+		item.Center = killer.FollowPlayer >= 0 && killer.FollowPlayer < Main.maxPlayers && Main.player[killer.FollowPlayer] is { active: true } owner
+			? owner.Center
+			: killer.Npc.Center;
 	}
 }

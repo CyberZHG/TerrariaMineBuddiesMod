@@ -230,7 +230,10 @@ public sealed class BotBrain
 			Junk.SellOutgrownLoot(bot);
 		}
 		using (Probes.Measure("Torch"))
+		{
 			TorchPlacer.LightUpIfDark(bot);
+			TorchPlacer.MarkBulbNearby(bot);
+		}
 		using (Systems.Perf.Measure(Systems.PerfSection.Planner))
 		using (Probes.Measure("Planner"))
 		{

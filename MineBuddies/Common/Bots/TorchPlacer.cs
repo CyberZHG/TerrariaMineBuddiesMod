@@ -48,6 +48,45 @@ public static class TorchPlacer
 		}
 	}
 
+	const int BulbRingReach = 6;
+
+	// A Plantera's Bulb the buddy passes close to gets ringed with torches so the player
+	// spots it (and so it is lit for the fight). One torch per call, filling the ring over
+	// a few passes; places only where a torch can actually attach.
+	public static void MarkBulbNearby(Bot bot)
+	{
+		if (!bot.Hands.Ready)
+			return;
+		var torch = Inventory.Items(bot.Avatar).FirstOrDefault(item => item.createTile >= 0 && TileID.Sets.Torch[item.createTile]);
+		if (torch == null)
+			return;
+		var center = bot.CenterTile;
+		for (int dy = -BulbRingReach; dy <= BulbRingReach; dy++)
+			for (int dx = -BulbRingReach; dx <= BulbRingReach; dx++)
+			{
+				int x = center.X + dx, y = center.Y + dy;
+				if (WorldGen.InWorld(x, y, 5) && Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.PlanteraBulb
+					&& RingBulbWithTorch(bot, torch, x, y))
+					return;
+			}
+	}
+
+	static bool RingBulbWithTorch(Bot bot, Item torch, int bx, int by)
+	{
+		for (int x = bx - 1; x <= bx + 2; x++)
+			for (int y = by - 1; y <= by + 2; y++)
+			{
+				bool onBulb = x >= bx && x <= bx + 1 && y >= by && y <= by + 1;
+				var spot = new Point(x, y);
+				if (!onBulb && !Main.tile[x, y].HasTile && bot.Hands.CanPlaceAt(torch, spot) && bot.Hands.Place(torch, spot))
+				{
+					BotDiagnostics.Log(bot, $"ringed a Plantera's Bulb at {bx},{by} with a torch");
+					return true;
+				}
+			}
+		return false;
+	}
+
 	const int BelowGroundTiles = 3;
 	const int BaseLightMargin = 40;
 	const int CaveTorchesKept = 0;

@@ -24,7 +24,10 @@ public static class BannerHanger
 			for (int dx = 0; dx <= ReachX * 2; dx++)
 			{
 				var spot = new Point(here.X + (dx % 2 == 0 ? dx / 2 : -(dx + 1) / 2), here.Y - dy);
-				if (bot.Hands.InOtherBase(spot) || !bot.Hands.CanPlaceAt(banner, spot) || !bot.Hands.Place(banner, spot))
+				// Don't clutter a finished room with banners — leave the player's houses and
+				// the storage base alone, hanging only out in the world where the fight was.
+				if (bot.Hands.InOtherBase(spot) || Building.PlayerHouse.Protects(spot.X, spot.Y) || Building.StorageBase.Contains(spot.X, spot.Y)
+					|| !bot.Hands.CanPlaceAt(banner, spot) || !bot.Hands.Place(banner, spot))
 					continue;
 				BotDiagnostics.Log(bot, $"hung {name} at {spot}");
 				return;
