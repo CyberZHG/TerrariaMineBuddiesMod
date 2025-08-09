@@ -19,6 +19,7 @@ public sealed class VanillaHooks : ModSystem
 		// real player only — so the monster-spawn and town-NPC hooks are left off.
 		On_NPC.AI += LetHostilesTargetBots;
 		On_NPC.CheckActive += KeepNpcsNearBotsActive;
+		On_NPC.ScaleStats += ScaleBossForRealPlayers;
 		On_Main.DrawPlayers_AfterProjectiles += DrawBotAvatars;
 		On_Projectile.Update += UpdateAvatarProjectiles;
 		On_Player.KillMe += KeepAvatarsOutOfDeath;
@@ -26,6 +27,25 @@ public sealed class VanillaHooks : ModSystem
 
 	static int FirstAvatarSlot => BotWorldSystem.FirstAvatarSlot;
 	const int MinionKeepAliveTicks = 10;
+
+	// Expert/Master boss HP scales with the active player count. Buddy avatars are parked
+	// in player slots and can be live when a boss is summoned (a buddy may summon it), so
+	// scale with the real players only — the avatars should not inflate the boss.
+	static void ScaleBossForRealPlayers(On_NPC.orig_ScaleStats orig, NPC self, int? activePlayersCount, Terraria.DataStructures.GameModeData gameModeData, float? strengthOverride)
+	{
+		if (BotWorldSystem.IsRunning && activePlayersCount == null)
+			activePlayersCount = RealPlayerCount();
+		orig(self, activePlayersCount, gameModeData, strengthOverride);
+	}
+
+	static int RealPlayerCount()
+	{
+		int count = 0;
+		for (int i = 0; i < FirstAvatarSlot && i < Main.maxPlayers; i++)
+			if (Main.player[i].active)
+				count++;
+		return System.Math.Max(1, count);
+	}
 
 	static void KeepAvatarsOutOfDeath(On_Player.orig_KillMe orig, Player self, Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp)
 	{
