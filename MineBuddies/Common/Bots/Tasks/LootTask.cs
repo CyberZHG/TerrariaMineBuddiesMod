@@ -39,8 +39,21 @@ public sealed class LootTask : BotTask
 		if (chestIndex < 0 || Inventory.UsedSlots(Avatar) >= 45)
 			return 0f;
 		Detail = Lang.GetMapObjectName(Main.tile[Main.chest[chestIndex].x, Main.chest[chestIndex].y].TileType) ?? "";
-		return wanted ? WantedScore : 30f + Traits.Exploring * 40f;
+		if (wanted)
+			return WantedScore;
+		// A donation chest filling up gets cleared promptly, so the player can keep
+		// dropping into it rather than finding it jammed and unemptied.
+		if (IsNearlyFullDonationChest(Main.chest[chestIndex]))
+			return UrgentDonationScore;
+		return 30f + Traits.Exploring * 40f;
 	}
+
+	const float UrgentDonationScore = 85f;
+	const int DonationNearlyFullSlots = 30;
+
+	static bool IsNearlyFullDonationChest(Chest chest) =>
+		Building.StorageBase.IsDonationChest(chest.x, chest.y)
+		&& chest.item.Count(item => item != null && !item.IsAir) >= DonationNearlyFullSlots;
 
 	public override void Start()
 	{

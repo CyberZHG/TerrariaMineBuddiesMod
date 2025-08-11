@@ -133,9 +133,13 @@ public sealed class StoreTask : ChestVisitTask
 			// chest in reach so a store always makes progress (never loops storing
 			// nothing). PickChest has already walked us to the right row where it could,
 			// and TidyStorageTask later relocates anything that had to fall back here.
+			// When it does spill onto another category's shelf, spill onto the top (least
+			// important) shelves first and leave the bottom ones alone, so the heavily used
+			// low rows — ore on the very bottom — stay clean and keep room for their own kind.
 			var ordered = reachable
 				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0 : 1)
-				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1);
+				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1)
+				.ThenBy(candidate => candidate.y);
 			foreach (var target in ordered)
 			{
 				int before = item.stack;

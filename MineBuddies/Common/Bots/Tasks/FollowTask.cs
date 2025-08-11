@@ -42,6 +42,9 @@ public sealed class FollowTask : BotTask
 	// When the player is holding something placeable they are probably building;
 	// buddies give the site a wide berth so they do not stand in the way.
 	const float BuildBackoffTiles = 20f;
+	// On a rope with the player above/below, close to within this of their level rather
+	// than holding the horizontal standoff (which otherwise strands the buddy on the rope).
+	const float RopeArriveTiles = 2.5f;
 
 	// When a buddy has fallen this far behind and nobody can see it, it is quietly
 	// warped onto an also-unseen spot near the player instead of trudging back.
@@ -130,7 +133,15 @@ public sealed class FollowTask : BotTask
 		float keep = KeepDistance(owner);
 		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
 		Detail = $"following {owner.name} at {gap:0}t";
-		if (gap <= keep)
+		// Standing on a rope with the player roughly below/above us: the straight-line
+		// standoff would stop us a few tiles short on the rope, where we then slide up and
+		// down it without ever coming down. Chase to the player's level instead, pathing
+		// the whole way down the rope; the horizontal standoff resumes once we are off it.
+		float dx = Math.Abs(Bot.Center.X - owner.Center.X) / 16f;
+		float dy = Math.Abs(Bot.Center.Y - owner.Center.Y) / 16f;
+		bool ropeChase = Bot.Motor.OnRopeNow && dx <= keep && dy > RopeArriveTiles;
+		float arrive = ropeChase ? RopeArriveTiles : keep;
+		if ((ropeChase ? dy : gap) <= arrive)
 		{
 			catchingUp = false;
 			Bot.Motor.Stop();
@@ -144,7 +155,7 @@ public sealed class FollowTask : BotTask
 		// Path to the player themselves (always reachable — they walked there),
 		// stopping at the follow distance. Targeting a fixed offset point instead
 		// often lands inside a wall underground, which made buddies dig needlessly.
-		Bot.Motor.MoveTo(owner.Center, keep * 16f);
+		Bot.Motor.MoveTo(owner.Center, arrive * 16f);
 		// Only tunnel as a genuine last resort: while the walk search keeps failing, let it
 		// keep trying (it escalates to a whole-route search and greedily walks toward the
 		// player meanwhile) for TunnelPatienceTicks before carving a shaft — otherwise a

@@ -1256,6 +1256,10 @@ public sealed class BotMotor
 
 	public bool HoldsRope => (climbingRopeAt == Main.GameUpdateCount || ropeHeldAt == Main.GameUpdateCount) && bot.Npc is NPC body && OnRope(body);
 
+	// True whenever the body is overlapping rope tiles, climbing or not — unlike HoldsRope,
+	// which only reports during an active climb/hold tick.
+	public bool OnRopeNow => bot.Npc is NPC body && OnRope(body);
+
 	void HoldRopeOverDrop(NPC npc, bool wantsJump)
 	{
 		if (climbingRopeAt == Main.GameUpdateCount || wantsJump || npc.velocity.Y < 0f || !OnRope(npc))
