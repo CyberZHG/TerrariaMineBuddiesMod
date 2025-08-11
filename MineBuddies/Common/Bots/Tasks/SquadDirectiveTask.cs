@@ -1,7 +1,9 @@
+using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using MineBuddies.Common.Planning;
 using MineBuddies.Common.Systems;
+using MineBuddies.Common.World;
 using Terraria;
 
 namespace MineBuddies.Common.Bots.Tasks;
@@ -85,6 +87,12 @@ public sealed class SquadDirectiveTask : BotTask
 		var center = SquadDirectives.WorkCenter(target);
 		if (!CanReach(target, work))
 		{
+			// A long way off — most often just back from a restock run to the base — and
+			// nobody is watching: warp onto a hidden spot by the work rather than trudge all
+			// the way back, the same courtesy as the follow catch-up warp.
+			float gapTiles = Vector2.Distance(Bot.Center, center) / 16f;
+			if (gapTiles > FarWarpTiles && TryWarpToWork(target))
+				return;
 			Bot.Motor.MoveTo(center, ReachRadius);
 			if (Bot.Motor.IsStuck)
 				DropClaim(); // let someone better placed take it
@@ -172,6 +180,68 @@ public sealed class SquadDirectiveTask : BotTask
 			}
 		}
 		return found;
+	}
+
+	const float FarWarpTiles = 80f;
+	const int WarpCooldownTicks = 60;
+	const uint DeathWarpSuppressTicks = 2 * 60 * 60;
+	const int WarpColumnSearch = 4;
+	const int WarpVerticalSearch = 30;
+
+	uint lastWarpAt;
+
+	bool TryWarpToWork(Point work)
+	{
+		var body = Bot.Npc;
+		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
+			return false;
+		if (Bot.Vitals.DeathAt != 0 && Main.GameUpdateCount - Bot.Vitals.DeathAt < DeathWarpSuppressTicks)
+			return false;
+		int bodyRows = (int)Math.Ceiling(body.height / 16f);
+		if (FindHiddenStand(work.X, work.Y, bodyRows, body) is not Vector2 feet)
+			return false;
+		body.position = new Vector2(feet.X - body.width / 2f, feet.Y - body.height);
+		body.velocity = Vector2.Zero;
+		body.netUpdate = true;
+		Bot.Vitals.Teleported(body);
+		lastWarpAt = Main.GameUpdateCount;
+		BotDiagnostics.Log(Bot, $"warped unseen to {Bot.CenterTile} to rejoin the squad job");
+		return true;
+	}
+
+	// A standable spot near the work tile whose location nobody can see, searched outward in
+	// nearby columns and up/down for solid footing (a dug tunnel keeps its floor, so there is
+	// somewhere to land beside the frontier).
+	static Vector2? FindHiddenStand(int cx, int cy, int bodyRows, NPC body)
+	{
+		for (int dx = 0; dx <= WarpColumnSearch; dx++)
+		{
+			foreach (int x in dx == 0 ? new[] { cx } : new[] { cx - dx, cx + dx })
+			{
+				for (int dy = 0; dy <= WarpVerticalSearch; dy++)
+				{
+					foreach (int y in dy == 0 ? new[] { cy } : new[] { cy + dy, cy - dy })
+					{
+						if (!StandableAt(x, y, bodyRows))
+							continue;
+						var feet = new Vector2((x + 0.5f) * 16f, (y + 1) * 16f);
+						if (!PlayerView.AnyoneSees(feet - new Vector2(0f, body.height / 2f)))
+							return feet;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	static bool StandableAt(int x, int feetY, int bodyRows)
+	{
+		if (!WorldGen.InWorld(x, feetY - bodyRows, 5) || !TileQuery.CanStandOn(x, feetY + 1) || TileQuery.TouchesLava(x, feetY))
+			return false;
+		for (int row = 0; row < bodyRows; row++)
+			if (TileQuery.IsSolid(x, feetY - row))
+				return false;
+		return true;
 	}
 
 	void TakeClaim(Point tile)
