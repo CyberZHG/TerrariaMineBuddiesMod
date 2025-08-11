@@ -116,3 +116,44 @@ Configs: {
 }
 
 // NPCs.BotNPC.DisplayName: Bot N P C
+
+Items: {
+	CommandersBaton: {
+		DisplayName: 指挥棒
+		Tooltip:
+			'''
+			挥舞打开小队指挥面板
+			让所有工作中的伙伴一起挖掘、搭桥或搭绳
+			'''
+	}
+}
+
+Squad: {
+	Working: 执行小队任务中
+
+	UI: {
+		Title: 小队指挥
+		DigToCavity: 挖到空洞
+		DigToEdge: 挖到边界
+		Platform: 平台
+		Rope: 绳
+		Orders: 命令
+		Left: 左
+		Right: 右
+		Up: 上
+		Down: 下
+		Cancel: 取消任务
+		NoJob: 无任务
+		Close: 关闭
+	}
+
+	Finished: {
+		ReachedCavity: 伙伴们挖通到了一个空洞。
+		ReachedEdge: 伙伴们挖到了地图边界。
+		RopeBlocked: 绳子被实体挡住了。
+		Undiggable: 伙伴们遇到了挖不动的东西。
+		OutOfMaterial: 伙伴们的材料用尽了。
+		Cancelled: 小队任务已取消。
+		Done: 小队任务完成。
+	}
+}

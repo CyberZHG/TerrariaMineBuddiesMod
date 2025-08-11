@@ -1,0 +1,292 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using MineBuddies.Common.World;
+using Terraria;
+using Terraria.ID;
+using Terraria.Localization;
+using Terraria.ModLoader;
+
+namespace MineBuddies.Common.Systems;
+
+public enum SquadKind : byte
+{
+	DigToCavity, // tunnel in a direction until it breaks into an open cavity
+	DigToEdge,   // tunnel until the world edge or an undiggable tile
+	PlatformRun, // lay a platform walkway, digging through anything in the way
+	RopeRun      // drop/raise a rope column, never digging
+}
+
+public enum SquadDir : byte { Left, Right, Up, Down }
+
+public enum SquadWork : byte { Dig, Platform, Rope }
+
+// A single, transient, whole-squad engineering job the player issues with the Commander's
+// Baton: every Work/Normal buddy converges and drives one shared frontier outward from the
+// player's position until the job's stop condition is met, then they revert to normal.
+// Host-authoritative and not persisted (a fresh world/session starts with none); a client
+// turns a command into a request packet and the host echoes the active state back for the
+// UI. Only the command (kind/direction/origin) is synced — the frontier and stop bookkeeping
+// live on the host, where the buddies actually run.
+public sealed class SquadDirectives : ModSystem
+{
+	public static bool Active { get; private set; }
+	public static SquadKind Kind { get; private set; }
+	public static SquadDir Dir { get; private set; }
+	public static int OriginX { get; private set; }
+	public static int OriginY { get; private set; }
+
+	// Host-side progress: the trailing slice that is fully done. Buddies work the window
+	// just ahead of it; the host advances it as each slice completes.
+	public static int Frontier { get; private set; }
+
+	const int WorldMargin = 20;
+
+	public override void OnWorldLoad() => ClearLocal();
+	public override void OnWorldUnload() => ClearLocal();
+
+	static void ClearLocal()
+	{
+		Active = false;
+		Frontier = 0;
+	}
+
+	// ---------- geometry ----------
+
+	public static int DirSignX => Dir switch { SquadDir.Left => -1, SquadDir.Right => 1, _ => 0 };
+	public static int DirSignY => Dir switch { SquadDir.Up => -1, SquadDir.Down => 1, _ => 0 };
+	public static bool Horizontal => Dir is SquadDir.Left or SquadDir.Right;
+
+	// The work items that make up the slice `step` tiles out from the origin: for a dig the
+	// lane tiles to clear (3 tall across, or a 2-wide shaft down); for a platform run the
+	// headroom to clear plus the plank to lay; for a rope run the single rope tile.
+	public static IEnumerable<(Point tile, SquadWork work)> WorkAt(int step)
+	{
+		switch (Kind)
+		{
+			case SquadKind.DigToCavity:
+			case SquadKind.DigToEdge:
+				if (Horizontal)
+				{
+					int x = OriginX + step * DirSignX;
+					yield return (new Point(x, OriginY), SquadWork.Dig);
+					yield return (new Point(x, OriginY - 1), SquadWork.Dig);
+					yield return (new Point(x, OriginY - 2), SquadWork.Dig);
+				}
+				else
+				{
+					int y = OriginY + step * DirSignY;
+					yield return (new Point(OriginX, y), SquadWork.Dig);
+					yield return (new Point(OriginX + 1, y), SquadWork.Dig);
+				}
+				break;
+			case SquadKind.PlatformRun:
+			{
+				int x = OriginX + step * DirSignX;
+				yield return (new Point(x, OriginY - 2), SquadWork.Dig);
+				yield return (new Point(x, OriginY - 1), SquadWork.Dig);
+				yield return (new Point(x, OriginY), SquadWork.Platform);
+				break;
+			}
+			case SquadKind.RopeRun:
+			{
+				int y = OriginY + step * DirSignY;
+				yield return (new Point(OriginX, y), SquadWork.Rope);
+				break;
+			}
+		}
+	}
+
+	public static bool WorkDone((Point tile, SquadWork work) item) => item.work switch
+	{
+		SquadWork.Dig => !IsBlocking(item.tile),
+		SquadWork.Platform => IsPlatform(item.tile),
+		SquadWork.Rope => IsRope(item.tile),
+		_ => true
+	};
+
+	// What it takes for a slice to count as finished: a dig lane fully cleared, a rope laid,
+	// or — for a platform run — just the plank down (its headroom clearing is best-effort, so
+	// an unbreakable tile overhead never stalls the whole run).
+	public static bool SliceDone(int step) => Kind == SquadKind.PlatformRun
+		? IsPlatform(new Point(OriginX + step * DirSignX, OriginY))
+		: WorkAt(step).All(WorkDone);
+
+	public const int MaxSteps = 2500;
+
+	// A slice counts as open ground (not something to dig) when every lane tile is already
+	// passable — used to spot a cavity we have broken into.
+	static bool SliceClear(int step) => WorkAt(step).All(item => !IsBlocking(item.tile));
+
+	static bool IsBlocking(Point t) =>
+		WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile && Main.tileSolid[Main.tile[t.X, t.Y].TileType] && !Main.tileSolidTop[Main.tile[t.X, t.Y].TileType];
+
+	static bool IsPlatform(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile && TileID.Sets.Platforms[Main.tile[t.X, t.Y].TileType];
+	static bool IsRope(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile && Main.tileRope[Main.tile[t.X, t.Y].TileType];
+
+	// The world coordinate a buddy heads for to work this item.
+	public static Vector2 WorkCenter(Point tile) => new(tile.X * 16f + 8f, tile.Y * 16f + 8f);
+
+	// ---------- progress (host) ----------
+
+	// Buddies work this many slices ahead of the trailing frontier at once, so several can
+	// share the face instead of queueing on one tile.
+	public const int Window = 4;
+
+	public override void PostUpdateWorld()
+	{
+		if (!Active || Main.netMode == NetmodeID.MultiplayerClient || !BotWorldSystem.IsRunning)
+			return;
+		// Advance the trailing frontier over every slice that is finished, stopping the
+		// whole job the moment the next step would run past the job's end.
+		while (SliceDone(Frontier))
+		{
+			if (StopsBefore(Frontier + 1, out string reason))
+			{
+				Finish(reason);
+				return;
+			}
+			Frontier++;
+		}
+	}
+
+	// Whether the job should end rather than work the given step.
+	static bool StopsBefore(int step, out string reason)
+	{
+		reason = "Done";
+		if (step > MaxSteps)
+			return true;
+		var sample = WorkAt(step).First().tile;
+		if (!WorldGen.InWorld(sample.X, sample.Y, WorldMargin))
+		{
+			reason = "ReachedEdge";
+			return true;
+		}
+		switch (Kind)
+		{
+			case SquadKind.DigToCavity:
+				// Two already-open slices ahead means we have broken into a real cavity
+				// (≥3 tall for a tunnel, ≥2 wide for a shaft) rather than a one-tile gap.
+				if (SliceClear(step) && SliceClear(step + 1))
+				{
+					reason = "ReachedCavity";
+					return true;
+				}
+				return false;
+			case SquadKind.RopeRun:
+				// A rope run never digs, so a solid tile in the way is the end of the line.
+				if (WorkAt(step).Any(item => IsBlocking(item.tile)))
+				{
+					reason = "RopeBlocked";
+					return true;
+				}
+				return false;
+			default:
+				return false;
+		}
+	}
+
+	// ---------- lifecycle / net ----------
+
+	// A buddy that cannot make progress (an undiggable tile, or out of planks/rope with no
+	// way to make more) ends the job for everyone and tells the player why.
+	public static void Report(string reason)
+	{
+		if (Active)
+			Finish(reason);
+	}
+
+	static void Finish(string reason)
+	{
+		ModContent.GetInstance<MineBuddies>().Logger.Info($"squad job finished: {reason} at frontier {Frontier}");
+		Announce(reason);
+		Apply(active: false, Kind, Dir, OriginX, OriginY);
+		if (Main.netMode == NetmodeID.Server)
+			Send(active: false, Kind, Dir, OriginX, OriginY, toClient: -1, query: false);
+	}
+
+	static void Announce(string reason)
+	{
+		if (Main.netMode == NetmodeID.Server || Main.dedServ)
+			return;
+		string text = Language.GetTextValue("Mods.MineBuddies.Squad.Finished." + reason);
+		Main.NewText(text, 140, 200, 255);
+	}
+
+	// Called by the Commander's Baton UI (and the cancel control). On a client this asks the
+	// host; otherwise it applies at once and (on a server) tells every client.
+	public static void Request(SquadKind kind, SquadDir dir, int originX, int originY)
+	{
+		if (Main.netMode == NetmodeID.MultiplayerClient)
+		{
+			Send(active: true, kind, dir, originX, originY, toClient: -1, query: false);
+			return;
+		}
+		Apply(active: true, kind, dir, originX, originY);
+		if (Main.netMode == NetmodeID.Server)
+			Send(active: true, kind, dir, originX, originY, toClient: -1, query: false);
+	}
+
+	public static void Cancel()
+	{
+		if (Main.netMode == NetmodeID.MultiplayerClient)
+		{
+			Send(active: false, Kind, Dir, OriginX, OriginY, toClient: -1, query: false);
+			return;
+		}
+		if (Active)
+			Finish("Cancelled");
+	}
+
+	static void Apply(bool active, SquadKind kind, SquadDir dir, int originX, int originY)
+	{
+		Active = active;
+		Kind = kind;
+		Dir = dir;
+		OriginX = originX;
+		OriginY = originY;
+		Frontier = 0;
+		if (active)
+			SquadClaims.Clear();
+	}
+
+	static void Send(bool active, SquadKind kind, SquadDir dir, int originX, int originY, int toClient, bool query)
+	{
+		var mod = ModContent.GetInstance<MineBuddies>();
+		var packet = mod.GetPacket();
+		packet.Write((byte)BuddyMessage.Squad);
+		packet.Write(query);
+		packet.Write(active);
+		packet.Write((byte)kind);
+		packet.Write((byte)dir);
+		packet.Write(originX);
+		packet.Write(originY);
+		packet.Send(toClient);
+	}
+
+	public static void Receive(BinaryReader reader, int whoAmI)
+	{
+		bool query = reader.ReadBoolean();
+		bool active = reader.ReadBoolean();
+		var kind = (SquadKind)reader.ReadByte();
+		var dir = (SquadDir)reader.ReadByte();
+		int originX = reader.ReadInt32();
+		int originY = reader.ReadInt32();
+		if (query)
+		{
+			if (Main.netMode == NetmodeID.Server)
+				Send(Active, Kind, Dir, OriginX, OriginY, toClient: whoAmI, query: false);
+			return;
+		}
+		if (!active && Main.netMode == NetmodeID.Server)
+		{
+			if (Active)
+				Finish("Cancelled");
+			return;
+		}
+		Apply(active, kind, dir, originX, originY);
+		if (Main.netMode == NetmodeID.Server)
+			Send(active, kind, dir, originX, originY, toClient: -1, query: false);
+	}
+}

@@ -116,3 +116,44 @@ Configs: {
 }
 
 NPCs.BotNPC.DisplayName: Bot N P C
+
+Items: {
+	CommandersBaton: {
+		DisplayName: Commander's Baton
+		Tooltip:
+			'''
+			Swing to open the squad command panel
+			Send every working buddy to dig, bridge or rope as one
+			'''
+	}
+}
+
+Squad: {
+	Working: On a squad job
+
+	UI: {
+		Title: Squad Commands
+		DigToCavity: Dig to cavity
+		DigToEdge: Dig to edge
+		Platform: Platform
+		Rope: Rope
+		Orders: Orders
+		Left: Left
+		Right: Right
+		Up: Up
+		Down: Down
+		Cancel: Cancel job
+		NoJob: No job
+		Close: Close
+	}
+
+	Finished: {
+		ReachedCavity: The buddies dug through to a cavity.
+		ReachedEdge: The buddies reached the edge of the world.
+		RopeBlocked: The rope run hit solid ground.
+		Undiggable: The buddies hit something they cannot dig.
+		OutOfMaterial: The buddies ran out of material.
+		Cancelled: Squad job cancelled.
+		Done: Squad job finished.
+	}
+}

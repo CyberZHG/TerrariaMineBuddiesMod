@@ -28,6 +28,7 @@ public static class BuddyPlanner
 		new OwnGoal(ItemID.AnkhShield),
 		new OwnGoal(ItemID.CellPhone),
 		new HealingPotionGoal(),
+		new SquadBuildMaterialGoal(),
 		new RopeGoal(),
 		new AmmoGoal(),
 		new WaterproofTorchGoal()

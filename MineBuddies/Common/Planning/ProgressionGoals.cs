@@ -384,6 +384,28 @@ public sealed class RopeGoal : ProgressionGoal
 		Inventory.Items(avatar).Where(item => item.createTile >= 0 && Terraria.Main.tileRope[item.createTile]).Sum(item => item.stack);
 }
 
+// Keeps a buddy supplied with planks/rope while a squad build run is under way: it withdraws
+// from the base or crafts more (platforms from wood), scoped so it is dormant the rest of the
+// time. If nothing can be obtained the run's task ends the job ("out of material").
+public sealed class SquadBuildMaterialGoal : ProgressionGoal
+{
+	const int RestockTo = 40;
+
+	static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };
+	static readonly int[] Platforms = { ItemID.WoodPlatform };
+
+	public override bool MayUseWood => true;
+
+	public override bool AppliesTo(Bot bot) =>
+		SquadDirectives.Active && SquadDirectives.Kind is SquadKind.PlatformRun or SquadKind.RopeRun;
+
+	public override bool IsMet(Bot bot) =>
+		SquadDirectives.Kind == SquadKind.RopeRun ? bot.Hands.HasRope : bot.Hands.HasPlatform;
+
+	public override PlanStep Plan(Bot bot) =>
+		ProgressionPlanner.ObtainAnyAmount(bot, SquadDirectives.Kind == SquadKind.RopeRun ? Ropes : Platforms, RestockTo);
+}
+
 public sealed class StorageGoal : ProgressionGoal
 {
 	public override bool MayUseWood => true;
