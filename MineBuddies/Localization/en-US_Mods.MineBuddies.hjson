@@ -135,8 +135,8 @@ Squad: {
 		Title: Squad Commands
 		DigToCavity: Dig to cavity
 		DigToEdge: Dig to edge
-		Platform: Platform
-		Rope: Rope
+		Platform: Lay platform
+		Rope: String rope
 		Orders: Orders
 		Left: Left
 		Right: Right

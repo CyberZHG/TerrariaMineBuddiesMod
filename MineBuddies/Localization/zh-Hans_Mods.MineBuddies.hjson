@@ -135,8 +135,8 @@ Squad: {
 		Title: 小队指挥
 		DigToCavity: 挖到空洞
 		DigToEdge: 挖到边界
-		Platform: 平台
-		Rope: 绳
+		Platform: 搭平台
+		Rope: 搭绳
 		Orders: 命令
 		Left: 左
 		Right: 右

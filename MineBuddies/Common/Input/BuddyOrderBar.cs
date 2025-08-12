@@ -39,6 +39,17 @@ public static class BuddyOrderBar
 	const int ChipPadX = 8;
 	const int ChipGap = 6;
 
+	// The width DrawRow will occupy, without drawing — so a host panel can size itself to fit
+	// the localized chips (Chinese text is wider than English).
+	public static float MeasureRow()
+	{
+		return ChipW(Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)))
+			+ ChipW(Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")))
+			+ ChipW(Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")));
+	}
+
+	static float ChipW(string text) => FontAssets.MouseText.Value.MeasureString(text).X * ChipScale + ChipPadX * 2 + ChipGap;
+
 	static float Chip(SpriteBatch sb, string text, float x, float y, Color color, Action onClick)
 	{
 		var font = FontAssets.MouseText.Value;
