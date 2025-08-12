@@ -28,23 +28,40 @@ public sealed class VanillaHooks : ModSystem
 	static int FirstAvatarSlot => BotWorldSystem.FirstAvatarSlot;
 	const int MinionKeepAliveTicks = 10;
 
-	// Expert/Master boss HP scales with the active player count. Buddy avatars are parked
-	// in player slots and can be live when a boss is summoned (a buddy may summon it), so
-	// scale with the real players only — the avatars should not inflate the boss.
+	// Expert/Master boss HP scales with the active player count, and buddy avatars (parked in
+	// player slots) are live when a buddy summons a boss — BossTasks runs the summon inside an
+	// AvatarPresence scope — which would inflate the boss. Rather than force a player count
+	// (which would clobber vanilla's own counting and any other mod's), we just hide our
+	// avatars while vanilla scales, then restore them: vanilla still counts for itself, we
+	// only remove our avatars, so the scaling stays correct and composes with other mods.
+	static readonly List<Player> scaleHidden = new();
+
 	static void ScaleBossForRealPlayers(On_NPC.orig_ScaleStats orig, NPC self, int? activePlayersCount, Terraria.DataStructures.GameModeData gameModeData, float? strengthOverride)
 	{
-		if (BotWorldSystem.IsRunning && activePlayersCount == null)
-			activePlayersCount = RealPlayerCount();
-		orig(self, activePlayersCount, gameModeData, strengthOverride);
-	}
-
-	static int RealPlayerCount()
-	{
-		int count = 0;
-		for (int i = 0; i < FirstAvatarSlot && i < Main.maxPlayers; i++)
-			if (Main.player[i].active)
-				count++;
-		return System.Math.Max(1, count);
+		if (!BotWorldSystem.IsRunning)
+		{
+			orig(self, activePlayersCount, gameModeData, strengthOverride);
+			return;
+		}
+		scaleHidden.Clear();
+		foreach (var bot in BotWorldSystem.Bots)
+		{
+			if (bot.Avatar.active)
+			{
+				bot.Avatar.active = false;
+				scaleHidden.Add(bot.Avatar);
+			}
+		}
+		try
+		{
+			orig(self, activePlayersCount, gameModeData, strengthOverride);
+		}
+		finally
+		{
+			foreach (var avatar in scaleHidden)
+				avatar.active = true;
+			scaleHidden.Clear();
+		}
 	}
 
 	static void KeepAvatarsOutOfDeath(On_Player.orig_KillMe orig, Player self, Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp)
