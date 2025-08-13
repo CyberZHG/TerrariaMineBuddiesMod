@@ -177,6 +177,7 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 			case CombatStyle.Melee: yield return GearKind.MeleeWeapon; break;
 			case CombatStyle.Ranged: yield return GearKind.RangedWeapon; break;
 			case CombatStyle.Magic: yield return GearKind.MagicWeapon; break;
+			case CombatStyle.Summon: yield return GearKind.SummonWeapon; break;
 		}
 		yield return GearKind.Head;
 		yield return GearKind.Body;
@@ -186,7 +187,12 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 	public static bool Improves(Bot bot, Item item) => KindsFor(bot).Any(kind => ImprovesKind(bot, item, kind));
 
 	static bool ImprovesKind(Bot bot, Item item, GearKind kind) =>
-		Equipment.PowerOf(item, kind) > Equipment.BestPower(bot.Avatar, kind);
+		Equipment.PowerOf(item, kind) > Equipment.BestPower(bot.Avatar, kind) && !OffClassArmor(bot, item);
+
+	// A class-specific armor set that is not this buddy's style is never counted as an
+	// upgrade, so a melee buddy crafts Solar Flare and leaves Nebula/Vortex/Stardust alone.
+	static bool OffClassArmor(Bot bot, Item item) =>
+		Equipment.ArmorClass(item.type) is CombatStyle style && style != bot.Personality.Style;
 
 	public static List<Terraria.Recipe> GearRecipes() => gearRecipes ??= Terraria.Main.recipe.Take(Terraria.Recipe.numRecipes)
 		// Held/worn gear only (maxStack == 1): this keeps real pickaxes, weapons and armour

@@ -604,12 +604,21 @@ public sealed class BotHands
 
 	public Item BestWeapon(NPC against = null)
 	{
+		bool flier = against != null && against.noGravity && Bosses.BossCatalog.IsBossPart(against);
+		// Stick to the buddy's own combat class: if it has any usable weapon of its style,
+		// wield the best of those, so (for example) a melee buddy never flaps onto a stray
+		// magic staff whenever its mana happens to be up. Only when it holds nothing in its
+		// class does it fall back to whatever usable weapon it has.
+		return PickWeapon(bot.Personality.Style, flier) ?? PickWeapon(null, flier);
+	}
+
+	Item PickWeapon(CombatStyle? onlyStyle, bool flier)
+	{
 		Item best = null;
 		float bestScore = float.MinValue;
-		bool flier = against != null && against.noGravity && Bosses.BossCatalog.IsBossPart(against);
 		foreach (var item in Inventory.Items(Avatar))
 		{
-			if (!IsUsableWeapon(item))
+			if (!IsUsableWeapon(item) || (onlyStyle is CombatStyle style && StyleOf(item) != style))
 				continue;
 			float score = PreferenceScore(item);
 			if (flier && !IsProjectileWeapon(item) && !IsYoyo(item) && !IsWhip(item))

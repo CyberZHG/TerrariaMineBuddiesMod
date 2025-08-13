@@ -204,7 +204,7 @@ public sealed class BotBrain
 		BreakFailureLoops();
 		using (Probes.Measure("Equip"))
 		{
-			Equipment.EquipBestArmor(bot.Avatar);
+			Equipment.EquipBestArmor(bot.Avatar, bot.Personality.Style);
 			Equipment.EquipBestAccessories(bot.Avatar, PlannedItemTypes);
 			Equipment.EquipMiscGear(bot.Avatar, PlannedItemTypes);
 			DyeTaste.Wear(bot);

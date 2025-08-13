@@ -50,6 +50,19 @@ public static class Equipment
 	public static int SamplePower(int itemType, GearKind kind) =>
 		ContentSamples.ItemsByType.TryGetValue(itemType, out var sample) ? PowerOf(sample, kind) : 0;
 
+	// Armor pieces that belong to a specific combat class, so a buddy crafts/wears the set
+	// that matches its style — melee -> Solar Flare, ranged -> Vortex, magic -> Nebula,
+	// summon -> Stardust. Armor not listed here has no class bias and is chosen on defense.
+	static readonly Dictionary<int, CombatStyle> ClassArmor = new()
+	{
+		[ItemID.SolarFlareHelmet] = CombatStyle.Melee, [ItemID.SolarFlareBreastplate] = CombatStyle.Melee, [ItemID.SolarFlareLeggings] = CombatStyle.Melee,
+		[ItemID.VortexHelmet] = CombatStyle.Ranged, [ItemID.VortexBreastplate] = CombatStyle.Ranged, [ItemID.VortexLeggings] = CombatStyle.Ranged,
+		[ItemID.NebulaHelmet] = CombatStyle.Magic, [ItemID.NebulaBreastplate] = CombatStyle.Magic, [ItemID.NebulaLeggings] = CombatStyle.Magic,
+		[ItemID.StardustHelmet] = CombatStyle.Summon, [ItemID.StardustBreastplate] = CombatStyle.Summon, [ItemID.StardustLeggings] = CombatStyle.Summon
+	};
+
+	public static CombatStyle? ArmorClass(int itemType) => ClassArmor.TryGetValue(itemType, out var style) ? style : null;
+
 	public static int BestPower(Player avatar, GearKind kind)
 	{
 		int best = 0;
@@ -185,7 +198,7 @@ public static class Equipment
 		}
 	}
 
-	public static void EquipBestArmor(Player avatar)
+	public static void EquipBestArmor(Player avatar, CombatStyle style)
 	{
 		foreach (var (armorSlot, kind) in ArmorSlots)
 		{
@@ -193,6 +206,10 @@ public static class Equipment
 			int bestSlot = -1;
 			for (int slot = 0; slot < Inventory.StorageSlots; slot++)
 			{
+				// Leave another class's set alone (so a melee buddy that looted Nebula does
+				// not wear it over its own); unlisted armor has no class and is fair game.
+				if (ArmorClass(avatar.inventory[slot].type) is CombatStyle c && c != style)
+					continue;
 				int power = PowerOf(avatar.inventory[slot], kind);
 				if (power > equippedPower)
 				{
