@@ -204,6 +204,8 @@ public sealed class SquadDirectiveTask : BotTask
 		body.velocity = Vector2.Zero;
 		body.netUpdate = true;
 		Bot.Vitals.Teleported(body);
+		if (Bot.Grapple.IsAttached)
+			Bot.Grapple.Release(body, jump: false); // don't leave a hook stretched to where we were
 		lastWarpAt = Main.GameUpdateCount;
 		BotDiagnostics.Log(Bot, $"warped unseen to {Bot.CenterTile} to rejoin the squad job");
 		return true;

@@ -83,6 +83,8 @@ public abstract class BotTask
 		body.position = home - new Vector2(body.width / 2f, body.height);
 		body.velocity = Vector2.Zero;
 		Bot.Vitals.Teleported(body);
+		if (Bot.Grapple.IsAttached)
+			Bot.Grapple.Release(body, jump: false);
 		Bot.Motor.Stop();
 		BotDiagnostics.Log(Bot, $"used {name} to return home");
 		Spectating.SpectatorSystem.AnnounceJump(Bot, "RecalledHome", Bot.Name, name);
@@ -123,6 +125,8 @@ public abstract class BotTask
 		body.Bottom = Avatar.Bottom;
 		body.velocity = Vector2.Zero;
 		Bot.Vitals.Teleported(body);
+		if (Bot.Grapple.IsAttached)
+			Bot.Grapple.Release(body, jump: false);
 		Bot.Motor.Stop();
 		BotDiagnostics.Log(Bot, $"drank a Teleportation Potion and landed at {Bot.CenterTile}");
 		return true;

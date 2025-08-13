@@ -64,6 +64,8 @@ public static class PylonTravel
 		body.Bottom = bot.Avatar.Bottom;
 		body.velocity = Vector2.Zero;
 		bot.Vitals.Teleported(body);
+		if (bot.Grapple.IsAttached)
+			bot.Grapple.Release(body, jump: false);
 		BotDiagnostics.Log(bot, $"teleported by pylon from {hop.From.PositionInTiles} to {hop.To.PositionInTiles}");
 		Spectating.SpectatorSystem.AnnounceJump(bot, "PylonHop", bot.Name);
 		return true;

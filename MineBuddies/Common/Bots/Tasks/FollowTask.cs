@@ -196,6 +196,8 @@ public sealed class FollowTask : BotTask
 		body.velocity = Vector2.Zero;
 		body.netUpdate = true;
 		Bot.Vitals.Teleported(body);
+		if (Bot.Grapple.IsAttached)
+			Bot.Grapple.Release(body, jump: false); // don't leave a hook stretched to where we were
 		lastWarpAt = Main.GameUpdateCount;
 		BotDiagnostics.Log(Bot, $"warped unseen to {Bot.CenterTile} to catch up to {owner.name}");
 		return true;
