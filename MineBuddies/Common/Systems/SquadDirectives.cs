@@ -41,6 +41,11 @@ public sealed class SquadDirectives : ModSystem
 	// just ahead of it; the host advances it as each slice completes.
 	public static int Frontier { get; private set; }
 
+	// A dig job starts where the player stands, whose own body space is already open — so a
+	// "cavity" is only called once the tunnel has actually bitten into solid ground, not for
+	// that opening room around the origin.
+	static bool enteredSolid;
+
 	const int WorldMargin = 20;
 
 	public override void OnWorldLoad() => ClearLocal();
@@ -149,6 +154,9 @@ public sealed class SquadDirectives : ModSystem
 			}
 			Frontier++;
 		}
+		// The loop stopped at a slice that still needs work (solid to dig / a plank or rope
+		// to lay): the job has reached real ground, so cavity-detection is now armed.
+		enteredSolid = true;
 	}
 
 	// Whether the job should end rather than work the given step.
@@ -168,7 +176,7 @@ public sealed class SquadDirectives : ModSystem
 			case SquadKind.DigToCavity:
 				// Two already-open slices ahead means we have broken into a real cavity
 				// (≥3 tall for a tunnel, ≥2 wide for a shaft) rather than a one-tile gap.
-				if (SliceClear(step) && SliceClear(step + 1))
+				if (enteredSolid && SliceClear(step) && SliceClear(step + 1))
 				{
 					reason = "ReachedCavity";
 					return true;
@@ -247,6 +255,7 @@ public sealed class SquadDirectives : ModSystem
 		OriginX = originX;
 		OriginY = originY;
 		Frontier = 0;
+		enteredSolid = false;
 		if (active)
 			SquadClaims.Clear();
 	}
