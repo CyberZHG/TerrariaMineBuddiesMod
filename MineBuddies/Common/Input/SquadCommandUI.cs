@@ -18,7 +18,6 @@ namespace MineBuddies.Common.Input;
 public static class SquadCommandUI
 {
 	public static bool Open { get; private set; }
-	static int originX, originY;
 	static bool armed;
 
 	static readonly Color Head = new(140, 200, 255);
@@ -35,8 +34,6 @@ public static class SquadCommandUI
 			Open = false;
 			return;
 		}
-		originX = (int)(player.Center.X / 16f);
-		originY = (int)(player.Bottom.Y / 16f) - 1; // the tile the player's feet rest in
 		armed = false; // don't let the opening press fall straight through onto a chip
 		Open = true;
 	}
@@ -45,6 +42,13 @@ public static class SquadCommandUI
 
 	static void Issue(SquadKind kind, SquadDir dir)
 	{
+		// Key off the player's current position. A 2-wide dig-down shaft straddles the
+		// player's own two body columns (its left column is floor(position.X)); every other
+		// job keys off the player's centre column so it lines up under them.
+		var p = Main.LocalPlayer;
+		bool shaft = dir == SquadDir.Down && kind is SquadKind.DigToCavity or SquadKind.DigToEdge;
+		int originX = shaft ? (int)(p.position.X / 16f) : (int)(p.Center.X / 16f);
+		int originY = (int)(p.Bottom.Y / 16f) - 1; // the lowest tile the player's body occupies
 		SquadDirectives.Request(kind, dir, originX, originY);
 		Open = false;
 	}

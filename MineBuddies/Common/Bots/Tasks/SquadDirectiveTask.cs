@@ -19,6 +19,7 @@ public sealed class SquadDirectiveTask : BotTask
 {
 	const float Score = 85f; // below combat/escape (safety still preempts), above ordinary work
 	const float ReachRadius = 16f * 2.5f;
+	const uint OutOfMaterialTimeout = 45 * 60;
 
 	public SquadDirectiveTask(Bot bot) : base(bot) { }
 
@@ -33,9 +34,15 @@ public sealed class SquadDirectiveTask : BotTask
 		// job for everyone rather than spin.
 		if (OutOfBuildMaterial())
 		{
-			if (Bot.Brain.Plan is WithdrawStep or CraftStep or GatherStep)
+			// Give the restock plan a window to deliver planks/rope; if the squad still has
+			// none and has laid nothing after it, the material can't be had — end the job with
+			// a clear message instead of leaving buddies stuck restocking forever.
+			bool restocking = Bot.Brain.Plan is WithdrawStep or CraftStep or GatherStep;
+			if (!restocking || (SquadDirectives.Frontier == 0 && Main.GameUpdateCount - SquadDirectives.StartedAt > OutOfMaterialTimeout))
+			{
+				SquadDirectives.Report("OutOfMaterial");
 				return 0f;
-			SquadDirectives.Report("OutOfMaterial");
+			}
 			return 0f;
 		}
 		Detail = Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.Squad.Working");

@@ -46,6 +46,10 @@ public sealed class SquadDirectives : ModSystem
 	// that opening room around the origin.
 	static bool enteredSolid;
 
+	// When the current job became active, so a build run that can never get its material can
+	// give up with a clear message instead of leaving buddies stuck restocking forever.
+	public static uint StartedAt { get; private set; }
+
 	const int WorldMargin = 20;
 
 	public override void OnWorldLoad() => ClearLocal();
@@ -208,18 +212,22 @@ public sealed class SquadDirectives : ModSystem
 	static void Finish(string reason)
 	{
 		ModContent.GetInstance<MineBuddies>().Logger.Info($"squad job finished: {reason} at frontier {Frontier}");
-		Announce(reason);
+		Announce("Finished." + reason);
 		Apply(active: false, Kind, Dir, OriginX, OriginY);
 		if (Main.netMode == NetmodeID.Server)
 			Send(active: false, Kind, Dir, OriginX, OriginY, toClient: -1, query: false);
 	}
 
-	static void Announce(string reason)
+	// Show the player what the squad is doing: on a server, broadcast to every client; in
+	// single-player, print locally. (A dedicated server with no players just logs.)
+	static void Announce(string key)
 	{
-		if (Main.netMode == NetmodeID.Server || Main.dedServ)
-			return;
-		string text = Language.GetTextValue("Mods.MineBuddies.Squad.Finished." + reason);
-		Main.NewText(text, 140, 200, 255);
+		string text = Language.GetTextValue("Mods.MineBuddies.Squad." + key);
+		var color = new Color(140, 200, 255);
+		if (Main.netMode == NetmodeID.Server)
+			Terraria.Chat.ChatHelper.BroadcastChatMessage(Terraria.Localization.NetworkText.FromLiteral(text), color);
+		else if (!Main.dedServ)
+			Main.NewText(text, color.R, color.G, color.B);
 	}
 
 	// Called by the Commander's Baton UI (and the cancel control). On a client this asks the
@@ -249,6 +257,7 @@ public sealed class SquadDirectives : ModSystem
 
 	static void Apply(bool active, SquadKind kind, SquadDir dir, int originX, int originY)
 	{
+		bool wasActive = Active;
 		Active = active;
 		Kind = kind;
 		Dir = dir;
@@ -257,7 +266,14 @@ public sealed class SquadDirectives : ModSystem
 		Frontier = 0;
 		enteredSolid = false;
 		if (active)
+		{
 			SquadClaims.Clear();
+			if (!wasActive)
+			{
+				StartedAt = Main.GameUpdateCount;
+				Announce("Started." + kind);
+			}
+		}
 	}
 
 	static void Send(bool active, SquadKind kind, SquadDir dir, int originX, int originY, int toClient, bool query)

@@ -605,20 +605,29 @@ public sealed class BotHands
 	public Item BestWeapon(NPC against = null)
 	{
 		bool flier = against != null && against.noGravity && Bosses.BossCatalog.IsBossPart(against);
-		// Stick to the buddy's own combat class: if it has any usable weapon of its style,
-		// wield the best of those, so (for example) a melee buddy never flaps onto a stray
-		// magic staff whenever its mana happens to be up. Only when it holds nothing in its
-		// class does it fall back to whatever usable weapon it has.
-		return PickWeapon(bot.Personality.Style, flier) ?? PickWeapon(null, flier);
+		var style = bot.Personality.Style;
+		// Stay in the buddy's own combat class. If it owns any weapon of that class, wield the
+		// best usable one — or, while it is briefly out of mana/ammo, just hold its best
+		// in-class weapon rather than flapping onto another class (a magic buddy must not keep
+		// swapping to a melee sword every time its mana dips; the two are not even on one
+		// upgrade path). Only a buddy with no weapon of its own class falls back to anything.
+		if (OwnsWeaponOfStyle(style))
+			return PickWeapon(style, flier, requireUsable: true) ?? PickWeapon(style, flier, requireUsable: false);
+		return PickWeapon(null, flier, requireUsable: true) ?? PickWeapon(null, flier, requireUsable: false);
 	}
 
-	Item PickWeapon(CombatStyle? onlyStyle, bool flier)
+	bool OwnsWeaponOfStyle(CombatStyle style) =>
+		Inventory.Items(Avatar).Any(item => IsHeldWeapon(item) && StyleOf(item) == style);
+
+	Item PickWeapon(CombatStyle? onlyStyle, bool flier, bool requireUsable)
 	{
 		Item best = null;
 		float bestScore = float.MinValue;
 		foreach (var item in Inventory.Items(Avatar))
 		{
-			if (!IsUsableWeapon(item) || (onlyStyle is CombatStyle style && StyleOf(item) != style))
+			if (!(requireUsable ? IsUsableWeapon(item) : IsHeldWeapon(item)))
+				continue;
+			if (onlyStyle is CombatStyle style && StyleOf(item) != style)
 				continue;
 			float score = PreferenceScore(item);
 			if (flier && !IsProjectileWeapon(item) && !IsYoyo(item) && !IsWhip(item))
@@ -630,6 +639,17 @@ public sealed class BotHands
 			}
 		}
 		return best;
+	}
+
+	// A weapon the buddy can hold and would attack with, ignoring whether it currently has the
+	// mana/ammo to fire — used to keep it on its own class while it tops those back up.
+	bool IsHeldWeapon(Item item)
+	{
+		if (item.damage <= 0 || IsSummonWeapon(item))
+			return false;
+		if (item.channel && !IsRangedWeapon(item) && !IsMagicWeapon(item) && !IsYoyo(item))
+			return false;
+		return IsMeleeSwing(item) || IsRangedWeapon(item) || IsMagicWeapon(item);
 	}
 
 	public static bool IsRangedWeapon(Item weapon) => weapon.useAmmo > 0 && weapon.shoot > ProjectileID.None;

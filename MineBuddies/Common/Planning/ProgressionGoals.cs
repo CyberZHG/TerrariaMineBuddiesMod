@@ -398,10 +398,11 @@ public sealed class SquadBuildMaterialGoal : ProgressionGoal
 	const int RestockTo = 40;
 
 	static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };
-	// Stone planks, crafted from stone — buddies keep wood for scarcer uses.
-	static readonly int[] Platforms = { ItemID.StonePlatform };
+	// Stone planks first (the planner prefers the non-wood recipe), falling back to wooden
+	// ones so a platform run still happens when there is no stone to hand.
+	static readonly int[] Platforms = { ItemID.StonePlatform, ItemID.WoodPlatform };
 
-	public override bool MayUseWood => false;
+	public override bool MayUseWood => true;
 
 	public override bool AppliesTo(Bot bot) =>
 		SquadDirectives.Active && SquadDirectives.Kind is SquadKind.PlatformRun or SquadKind.RopeRun;

@@ -147,6 +147,13 @@ Squad: {
 		Close: 关闭
 	}
 
+	Started: {
+		DigToCavity: 伙伴们出发去挖到空洞。
+		DigToEdge: 伙伴们出发去挖到边界。
+		PlatformRun: 伙伴们出发去搭平台。
+		RopeRun: 伙伴们出发去搭绳。
+	}
+
 	Finished: {
 		ReachedCavity: 伙伴们挖通到了一个空洞。
 		ReachedEdge: 伙伴们挖到了地图边界。

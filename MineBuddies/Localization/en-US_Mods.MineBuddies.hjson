@@ -147,6 +147,13 @@ Squad: {
 		Close: Close
 	}
 
+	Started: {
+		DigToCavity: The buddies set off to dig to a cavity.
+		DigToEdge: The buddies set off to dig to the edge.
+		PlatformRun: The buddies set off to lay a platform run.
+		RopeRun: The buddies set off to run a rope.
+	}
+
 	Finished: {
 		ReachedCavity: The buddies dug through to a cavity.
 		ReachedEdge: The buddies reached the edge of the world.
