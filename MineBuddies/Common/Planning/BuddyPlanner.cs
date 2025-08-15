@@ -23,12 +23,13 @@ public static class BuddyPlanner
 
 	static ProgressionGoal[] Goals() => goals ??= new ProgressionGoal[]
 	{
+		// While a squad build run is on, getting its planks/rope outranks routine upgrades.
+		new SquadBuildMaterialGoal(),
 		new CraftableUpgradeGoal(),
 		new OwnGoal(ItemID.TerrasparkBoots),
 		new OwnGoal(ItemID.AnkhShield),
 		new OwnGoal(ItemID.CellPhone),
 		new HealingPotionGoal(),
-		new SquadBuildMaterialGoal(),
 		new RopeGoal(),
 		new AmmoGoal(),
 		new WaterproofTorchGoal()

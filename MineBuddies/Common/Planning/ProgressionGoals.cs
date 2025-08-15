@@ -398,11 +398,11 @@ public sealed class SquadBuildMaterialGoal : ProgressionGoal
 	const int RestockTo = 40;
 
 	static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };
-	// Stone planks first (the planner prefers the non-wood recipe), falling back to wooden
-	// ones so a platform run still happens when there is no stone to hand.
-	static readonly int[] Platforms = { ItemID.StonePlatform, ItemID.WoodPlatform };
+	// Stone planks only — buddies never spend wood. A platform run restocks by crafting from
+	// stone (or withdrawing stone planks) at the base; rope restocks by buying/withdrawing.
+	static readonly int[] Platforms = { ItemID.StonePlatform };
 
-	public override bool MayUseWood => true;
+	public override bool MayUseWood => false;
 
 	public override bool AppliesTo(Bot bot) =>
 		SquadDirectives.Active && SquadDirectives.Kind is SquadKind.PlatformRun or SquadKind.RopeRun;

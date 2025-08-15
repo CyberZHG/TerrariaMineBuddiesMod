@@ -20,6 +20,9 @@ public sealed class SquadDirectiveTask : BotTask
 	const float Score = 85f; // below combat/escape (safety still preempts), above ordinary work
 	const float ReachRadius = 16f * 2.5f;
 	const uint OutOfMaterialTimeout = 45 * 60;
+	const float HomeRadius = 16f * 48f;
+
+	bool AtBase() => Planning.Shops.WithinShoppingTrip(Bot, Bot.Faction.BaseCenter);
 
 	public SquadDirectiveTask(Bot bot) : base(bot) { }
 
@@ -29,21 +32,28 @@ public sealed class SquadDirectiveTask : BotTask
 	{
 		if (!SquadDirectives.Active)
 			return 0f;
-		// A build run needs planks/rope in hand. If out, step aside so the squad supply plan
-		// (withdraw from the base, or craft) can run; if it cannot be obtained at all, end the
-		// job for everyone rather than spin.
+		// A build run needs planks/rope in hand. When out, the buddy heads back to base and
+		// restocks there — withdraw stored planks/rope, craft stone planks, or buy rope — then
+		// warps back to carry on. Away from base, this task drives the trip home (Tick); at
+		// base, it yields so the supply plan (withdraw/craft/buy) can run.
 		if (OutOfBuildMaterial())
 		{
-			// Give the restock plan a window to deliver planks/rope; if the squad still has
-			// none and has laid nothing after it, the material can't be had — end the job with
-			// a clear message instead of leaving buddies stuck restocking forever.
-			bool restocking = Bot.Brain.Plan is WithdrawStep or CraftStep or GatherStep;
-			if (!restocking || (SquadDirectives.Frontier == 0 && Main.GameUpdateCount - SquadDirectives.StartedAt > OutOfMaterialTimeout))
+			// Fetching from a chest or buying from a merchant walks itself there and back, so
+			// let those run wherever the chest/merchant is rather than dragging the buddy home.
+			if (Bot.Brain.Plan is WithdrawStep or BuyStep)
+				return 0f;
+			// Crafting needs the base station and won't run out in the field, so head home for
+			// it (which also brings us to the chests/merchant to form a plan in the first place).
+			if (!AtBase())
+				return Score;
+			// At base: give the supply a window; if nothing has been obtained and laid by then,
+			// the material truly can't be had here — end with a clear message, not an endless loop.
+			if (SquadDirectives.Frontier == 0 && Main.GameUpdateCount - SquadDirectives.StartedAt > OutOfMaterialTimeout)
 			{
 				SquadDirectives.Report("OutOfMaterial");
 				return 0f;
 			}
-			return 0f;
+			return 0f; // craft at base / wait for a plan to form
 		}
 		Detail = Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.Squad.Working");
 		return Score;
@@ -78,6 +88,15 @@ public sealed class SquadDirectiveTask : BotTask
 			IsFinished = true;
 			Bot.Motor.Stop();
 			DropClaim();
+			return;
+		}
+		if (OutOfBuildMaterial())
+		{
+			DropClaim();
+			if (AtBase())
+				Bot.Motor.Stop(); // hold while the supply plan works, or until Evaluate gives up
+			else
+				Bot.Motor.MoveTo(Bot.Faction.BaseCenter, HomeRadius); // head home to restock
 			return;
 		}
 		if (!Bot.Hands.Ready)
