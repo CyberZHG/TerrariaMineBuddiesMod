@@ -40,6 +40,12 @@ public static class SquadCommandUI
 
 	public static void Close() => Open = false;
 
+	static void CancelAndClose()
+	{
+		SquadDirectives.Cancel();
+		Open = false;
+	}
+
 	static void Issue(SquadKind kind, SquadDir dir)
 	{
 		// Key off the player's current position. A 2-wide dig-down shaft straddles the
@@ -112,7 +118,7 @@ public static class SquadCommandUI
 
 		// Cancel the running job / close the panel.
 		float bx = x;
-		bx += Chip(sb, T(SquadDirectives.Active ? "Cancel" : "NoJob"), bx, y, SquadDirectives.Active ? CancelTone : Color.Gray, SquadDirectives.Active ? SquadDirectives.Cancel : (Action)null);
+		bx += Chip(sb, T(SquadDirectives.Active ? "Cancel" : "NoJob"), bx, y, SquadDirectives.Active ? CancelTone : Color.Gray, SquadDirectives.Active ? CancelAndClose : (Action)null);
 		Chip(sb, T("Close"), bx, y, Head, Close);
 	}
 

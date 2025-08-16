@@ -176,8 +176,18 @@ public sealed class SquadDirectiveTask : BotTask
 		Terraria.WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile
 		&& Main.tileSolid[Main.tile[t.X, t.Y].TileType] && !Main.tileSolidTop[Main.tile[t.X, t.Y].TileType];
 
-	// The nearest unfinished, unclaimed work item in the window just ahead of the frontier.
+	// The nearest unfinished work item in the window just ahead of the frontier. Prefers one
+	// no one else has claimed, but if every remaining tile is claimed it still takes the
+	// nearest — so a buddy never stands idle on a diggable face, and a slow/stuck claimer never
+	// stalls the whole run (another buddy just digs the same tile; whoever breaks it first wins).
 	bool FindTarget(out Point tile, out SquadWork work)
+	{
+		if (FindTarget(respectClaims: true, out tile, out work))
+			return true;
+		return FindTarget(respectClaims: false, out tile, out work);
+	}
+
+	bool FindTarget(bool respectClaims, out Point tile, out SquadWork work)
 	{
 		tile = default;
 		work = default;
@@ -191,7 +201,7 @@ public sealed class SquadDirectiveTask : BotTask
 				if (SquadDirectives.WorkDone(item))
 					continue;
 				bool mine = hasClaim && item.tile == claimed;
-				if (!mine && SquadClaims.TakenByOther(item.tile, Bot.Id))
+				if (respectClaims && !mine && SquadClaims.TakenByOther(item.tile, Bot.Id))
 					continue;
 				float d = Vector2.DistanceSquared(Bot.Center, SquadDirectives.WorkCenter(item.tile));
 				if (mine)

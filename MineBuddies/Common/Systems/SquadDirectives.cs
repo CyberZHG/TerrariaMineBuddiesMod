@@ -51,6 +51,7 @@ public sealed class SquadDirectives : ModSystem
 	public static uint StartedAt { get; private set; }
 
 	const int WorldMargin = 20;
+	const uint BuildStallTimeout = 75 * 60;
 
 	public override void OnWorldLoad() => ClearLocal();
 	public override void OnWorldUnload() => ClearLocal();
@@ -140,13 +141,23 @@ public sealed class SquadDirectives : ModSystem
 	// ---------- progress (host) ----------
 
 	// Buddies work this many slices ahead of the trailing frontier at once, so several can
-	// share the face instead of queueing on one tile.
-	public const int Window = 4;
+	// share the face instead of queueing on one tile. A dig-to-cavity run uses no look-ahead,
+	// so buddies never pre-dig the slices the cavity check inspects (pre-dug ground would read
+	// as an opening and stop the tunnel in the middle of solid rock).
+	public static int Window => Kind == SquadKind.DigToCavity ? 0 : 4;
 
 	public override void PostUpdateWorld()
 	{
 		if (!Active || Main.netMode == NetmodeID.MultiplayerClient || !BotWorldSystem.IsRunning)
 			return;
+		// Safety net: a build run that has laid nothing at all after a good while can't get its
+		// material (nothing stored, no reachable station/merchant) — end it with a clear message
+		// rather than leave it silently active forever.
+		if ((Kind is SquadKind.PlatformRun or SquadKind.RopeRun) && Frontier == 0 && Main.GameUpdateCount - StartedAt > BuildStallTimeout)
+		{
+			Finish("OutOfMaterial");
+			return;
+		}
 		// Advance the trailing frontier over every slice that is finished, stopping the
 		// whole job the moment the next step would run past the job's end.
 		while (SliceDone(Frontier))
