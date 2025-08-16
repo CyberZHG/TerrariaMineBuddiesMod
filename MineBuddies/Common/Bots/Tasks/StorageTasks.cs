@@ -199,6 +199,8 @@ public sealed class TidyStorageTask : BotTask
 	const int RoomNeededSlots = 10;
 	const int MaxTypesPerVisit = 8;
 	const float TripRadius = 24f;
+	const float NearBaseRange = 16f * 60f;
+	const float AtBasePriority = 48f; // above routine store (40) / mining, below follow-catch-up & combat
 
 	int timer;
 	bool delivering;
@@ -222,12 +224,16 @@ public sealed class TidyStorageTask : BotTask
 		if (delivering && Kit.ItemsToStore(Bot).Any())
 		{
 			Detail = TidyingDetail;
-			return 34f;
+			return AtBasePriority;
 		}
 		if (Inventory.UsedSlots(Avatar) > Inventory.MainSlotCount - RoomNeededSlots || !BaseStorage.HasMisplaced(Bot.Faction))
 			return 0f;
 		Detail = TidyingDetail;
-		return 33f;
+		// When a buddy is at the base it tidies the shelves ahead of routine storing/mining so
+		// the base actually gets sorted (the player drops items into the wrong rows, and a
+		// category change leaves the old layout misfiled); away from base it stays low so no
+		// buddy treks home from real work just to tidy.
+		return Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) < NearBaseRange ? AtBasePriority : 33f;
 	}
 
 	public override void Tick()
