@@ -410,8 +410,14 @@ public sealed class SquadBuildMaterialGoal : ProgressionGoal
 	public override bool IsMet(Bot bot) =>
 		SquadDirectives.Kind == SquadKind.RopeRun ? bot.Hands.HasRope : bot.Hands.HasPlatform;
 
-	public override PlanStep Plan(Bot bot) =>
-		ProgressionPlanner.ObtainAnyAmount(bot, SquadDirectives.Kind == SquadKind.RopeRun ? Ropes : Platforms, RestockTo);
+	public override PlanStep Plan(Bot bot)
+	{
+		var step = ProgressionPlanner.ObtainAnyAmount(bot, SquadDirectives.Kind == SquadKind.RopeRun ? Ropes : Platforms, RestockTo);
+		// Never send buddies off mining raw material for a squad job — only fetch from the
+		// base, craft at a station, or buy. If it can only be gathered, treat it as unobtainable
+		// so the run ends with "out of material" instead of buddies wandering off to dig.
+		return step is GatherStep ? PlanStep.Idle : step;
+	}
 }
 
 public sealed class StorageGoal : ProgressionGoal
