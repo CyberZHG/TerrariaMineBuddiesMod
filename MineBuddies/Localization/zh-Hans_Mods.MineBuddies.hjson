@@ -122,8 +122,8 @@ Items: {
 		DisplayName: 指挥棒
 		Tooltip:
 			'''
-			挥舞打开小队指挥面板
-			让所有工作中的伙伴一起挖掘、搭桥或搭绳
+			可以打开小队指挥面板，
+			让所有工作中的伙伴一起挖掘、搭桥或搭绳。
 			'''
 	}
 }
@@ -160,7 +160,7 @@ Squad: {
 		RopeBlocked: 绳子被实体挡住了。
 		Undiggable: 伙伴们遇到了挖不动的东西。
 		OutOfMaterial: 伙伴们的材料用尽了。
-		Cancelled: 小队任务已取消。
-		Done: 小队任务完成。
+		Cancelled: 伙伴们任务已取消。
+		Done: 伙伴们任务完成。
 	}
 }

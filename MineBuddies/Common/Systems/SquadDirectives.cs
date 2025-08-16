@@ -94,9 +94,11 @@ public sealed class SquadDirectives : ModSystem
 			case SquadKind.PlatformRun:
 			{
 				int x = OriginX + step * DirSignX;
-				yield return (new Point(x, OriginY - 2), SquadWork.Dig);
+				// The plank sits one tile below the player's feet so they walk along its top;
+				// the two tiles above are cleared for headroom.
 				yield return (new Point(x, OriginY - 1), SquadWork.Dig);
-				yield return (new Point(x, OriginY), SquadWork.Platform);
+				yield return (new Point(x, OriginY), SquadWork.Dig);
+				yield return (new Point(x, OriginY + 1), SquadWork.Platform);
 				break;
 			}
 			case SquadKind.RopeRun:
@@ -120,7 +122,7 @@ public sealed class SquadDirectives : ModSystem
 	// or — for a platform run — just the plank down (its headroom clearing is best-effort, so
 	// an unbreakable tile overhead never stalls the whole run).
 	public static bool SliceDone(int step) => Kind == SquadKind.PlatformRun
-		? IsPlatform(new Point(OriginX + step * DirSignX, OriginY))
+		? IsPlatform(new Point(OriginX + step * DirSignX, OriginY + 1))
 		: WorkAt(step).All(WorkDone);
 
 	public const int MaxSteps = 2500;
@@ -144,7 +146,10 @@ public sealed class SquadDirectives : ModSystem
 	// share the face instead of queueing on one tile. A dig-to-cavity run uses no look-ahead,
 	// so buddies never pre-dig the slices the cavity check inspects (pre-dug ground would read
 	// as an opening and stop the tunnel in the middle of solid rock).
-	public static int Window => Kind == SquadKind.DigToCavity ? 0 : 4;
+	// Only a dig-to-edge run looks ahead (for throughput). Dig-to-cavity must not pre-dig the
+	// slices the cavity check inspects; platform/rope runs must build in order so each plank/
+	// rope has its neighbour to attach to (a platform can't be laid in mid-air).
+	public static int Window => Kind == SquadKind.DigToEdge ? 4 : 0;
 
 	public override void PostUpdateWorld()
 	{

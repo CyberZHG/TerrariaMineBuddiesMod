@@ -80,6 +80,13 @@ public sealed class FollowTask : BotTask
 	{
 		urgent = false;
 		var owner = Owner;
+		// On a squad job the buddy is committed to the work (and may be far from the player,
+		// restocking or warping about) — it must not be pulled back to keep follow distance.
+		if (Systems.SquadDirectives.Active)
+		{
+			catchingUp = false;
+			return 0f;
+		}
 		if (owner == null || Bot.Npc == null || StorageBase.IsBuilder(Bot.Id))
 		{
 			// The storage-base builder stays at the site; it must not be yanked back

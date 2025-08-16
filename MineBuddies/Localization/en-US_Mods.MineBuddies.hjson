@@ -122,8 +122,8 @@ Items: {
 		DisplayName: Commander's Baton
 		Tooltip:
 			'''
-			Swing to open the squad command panel
-			Send every working buddy to dig, bridge or rope as one
+			Use to open the squad command panel.
+			Send every working buddy to dig, bridge or rope.
 			'''
 	}
 }

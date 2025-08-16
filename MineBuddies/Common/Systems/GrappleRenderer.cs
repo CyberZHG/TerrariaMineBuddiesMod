@@ -38,9 +38,19 @@ public static class GrappleRenderer
 		var toAnchor = anchor - hand;
 		if (toAnchor == Vector2.Zero)
 			return;
-		var chainLight = Lighting.GetColor(((hand + anchor) / 2f).ToTileCoordinates());
-		spriteBatch.Draw(TextureAssets.MagicPixel.Value, hand - Main.screenPosition, new Rectangle(0, 0, 1, 1), ChainTint.MultiplyRGB(chainLight),
-			toAnchor.ToRotation(), new Vector2(0f, 0.5f), new Vector2(toAnchor.Length(), ChainWidth), SpriteEffects.None, 0f);
+		// Draw an actual chain: tile the chain sprite from the hand to the hook, each link lit
+		// by the tile it crosses — rather than a flat bar that just reads as a black line.
+		var chain = TextureAssets.Chain.Value;
+		float distance = toAnchor.Length();
+		var step = toAnchor / distance;
+		float rotation = toAnchor.ToRotation() - MathHelper.PiOver2; // the chain sprite runs vertically
+		float segment = chain.Height > 6 ? chain.Height - 2f : 8f;
+		var origin = new Vector2(chain.Width / 2f, 0f);
+		for (float covered = 0f; covered < distance; covered += segment)
+		{
+			var at = hand + step * covered;
+			spriteBatch.Draw(chain, at - Main.screenPosition, null, Lighting.GetColor(at.ToTileCoordinates()), rotation, origin, 1f, SpriteEffects.None, 0f);
+		}
 		Main.instance.LoadProjectile(hook);
 		var texture = TextureAssets.Projectile[hook].Value;
 		var hookLight = Lighting.GetColor(anchor.ToTileCoordinates());

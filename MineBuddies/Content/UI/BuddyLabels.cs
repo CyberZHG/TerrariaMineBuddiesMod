@@ -42,9 +42,22 @@ public sealed class BuddyLabels : ModSystem
 			if (string.IsNullOrEmpty(name))
 				continue;
 			var anchor = npc.Top - Main.screenPosition + new Vector2(0f, 4f);
+			if (UnderMinimap(anchor))
+				continue; // a buddy up near the corner shouldn't paint its name over the minimap
 			Utils.DrawBorderString(Main.spriteBatch, name, anchor, ColorFor(body.BotId), 0.8f, 0.5f, 1f);
 		}
 		return true;
+	}
+
+	// The minimap sits in the top-right corner (unless the full map is open); keep names out
+	// of that box so they don't paint over it.
+	static bool UnderMinimap(Vector2 screenAnchor)
+	{
+		if (Main.mapFullscreen || !Main.mapEnabled || Main.mapStyle != 1)
+			return false;
+		var box = new Rectangle(Main.miniMapX, Main.miniMapY, Main.miniMapWidth, Main.miniMapHeight);
+		box.Inflate(90, 24); // allow for the name's width/height around its anchor
+		return box.Contains((int)screenAnchor.X, (int)screenAnchor.Y);
 	}
 
 	static string NameOf(int botId)
