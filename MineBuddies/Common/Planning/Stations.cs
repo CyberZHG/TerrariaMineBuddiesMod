@@ -11,7 +11,7 @@ namespace MineBuddies.Common.Planning;
 public static class Stations
 {
 	public const int BaseHalfWidth = 8;
-	const int SpawnStationRadius = 90;
+	const int SpawnStationRadius = 160;
 	const int BaseRowsAbove = 6;
 	const int BaseRowsBelow = 2;
 	const int CacheTicks = 60;
