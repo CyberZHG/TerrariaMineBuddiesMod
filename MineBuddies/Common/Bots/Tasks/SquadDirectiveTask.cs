@@ -130,7 +130,11 @@ public sealed class SquadDirectiveTask : BotTask
 			float gapTiles = Vector2.Distance(Bot.Center, center) / 16f;
 			if (gapTiles > FarWarpTiles && TryWarpToWork(target))
 				return;
-			Bot.Motor.MoveTo(center, ReachRadius);
+			// Approach a plank from the walkway above it (so the buddy stands on the growing
+			// bridge and reaches down), not from the plank tile itself — which had it dropping
+			// below the platform and crawling along underneath.
+			var approach = work == SquadWork.Platform ? center - new Vector2(0f, 16f) : center;
+			Bot.Motor.MoveTo(approach, ReachRadius);
 			if (Bot.Motor.IsStuck)
 				DropClaim(); // let someone better placed take it
 			return;
