@@ -401,6 +401,9 @@ public static class BuildMaterials
 		.Where(item => item.createTile >= 0 && TileID.Sets.Platforms[item.createTile]
 			&& item.type != ItemID.WoodPlatform && !ResourceSources.IsWood(item.type))
 		.Select(item => item.type)
+		// Stone first — it is the cheapest/easiest to make, so the planner reaches for it before
+		// the fancier platforms when a buddy can craft several kinds.
+		.OrderByDescending(type => type == ItemID.StonePlatform)
 		.ToArray();
 
 	public static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };

@@ -94,8 +94,10 @@ public sealed class SquadDirectives : ModSystem
 			case SquadKind.PlatformRun:
 			{
 				int x = OriginX + step * DirSignX;
-				// The plank sits one tile below the player's feet so they walk along its top;
-				// the two tiles above are cleared for headroom.
+				// Clear three tiles of headroom above the walkway and lay a plank one below the
+				// feet — but only where there is no floor already, so existing blocks are reused
+				// (blocks and planks mixed) rather than dug out and replaced.
+				yield return (new Point(x, OriginY - 2), SquadWork.Dig);
 				yield return (new Point(x, OriginY - 1), SquadWork.Dig);
 				yield return (new Point(x, OriginY), SquadWork.Dig);
 				yield return (new Point(x, OriginY + 1), SquadWork.Platform);
@@ -103,7 +105,11 @@ public sealed class SquadDirectives : ModSystem
 			}
 			case SquadKind.RopeRun:
 			{
+				// A 3-wide channel: clear the tile to the left and right and run the rope up the
+				// middle, so it is never walled in.
 				int y = OriginY + step * DirSignY;
+				yield return (new Point(OriginX - 1, y), SquadWork.Dig);
+				yield return (new Point(OriginX + 1, y), SquadWork.Dig);
 				yield return (new Point(OriginX, y), SquadWork.Rope);
 				break;
 			}
@@ -113,7 +119,7 @@ public sealed class SquadDirectives : ModSystem
 	public static bool WorkDone((Point tile, SquadWork work) item) => item.work switch
 	{
 		SquadWork.Dig => !IsBlocking(item.tile),
-		SquadWork.Platform => IsPlatform(item.tile),
+		SquadWork.Platform => IsWalkableFloor(item.tile),
 		SquadWork.Rope => IsRope(item.tile),
 		_ => true
 	};
@@ -122,7 +128,7 @@ public sealed class SquadDirectives : ModSystem
 	// or — for a platform run — just the plank down (its headroom clearing is best-effort, so
 	// an unbreakable tile overhead never stalls the whole run).
 	public static bool SliceDone(int step) => Kind == SquadKind.PlatformRun
-		? IsPlatform(new Point(OriginX + step * DirSignX, OriginY + 1))
+		? IsWalkableFloor(new Point(OriginX + step * DirSignX, OriginY + 1))
 		: WorkAt(step).All(WorkDone);
 
 	public const int MaxSteps = 2500;
@@ -136,6 +142,11 @@ public sealed class SquadDirectives : ModSystem
 
 	static bool IsPlatform(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile && TileID.Sets.Platforms[Main.tile[t.X, t.Y].TileType];
 	static bool IsRope(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile && Main.tileRope[Main.tile[t.X, t.Y].TileType];
+	// A tile the player can stand on: a platform or a solid block (so a platform run reuses
+	// existing floor instead of replacing it).
+	static bool IsWalkableFloor(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile
+		&& (Main.tileSolid[Main.tile[t.X, t.Y].TileType] || TileID.Sets.Platforms[Main.tile[t.X, t.Y].TileType]);
+	static bool IsLava(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].LiquidAmount > 0 && Main.tile[t.X, t.Y].LiquidType == LiquidID.Lava;
 
 	// The world coordinate a buddy heads for to work this item.
 	public static Vector2 WorkCenter(Point tile) => new(tile.X * 16f + 8f, tile.Y * 16f + 8f);
@@ -203,10 +214,11 @@ public sealed class SquadDirectives : ModSystem
 				}
 				return false;
 			case SquadKind.RopeRun:
-				// A rope run never digs, so a solid tile in the way is the end of the line.
-				if (WorkAt(step).Any(item => IsBlocking(item.tile)))
+				// Clears a channel as it goes, so solid rock no longer stops it — it runs up to the
+				// sky or down to the world's edge (handled above), and a downward run stops at lava.
+				if (DirSignY > 0 && WorkAt(step).Any(item => IsLava(item.tile)))
 				{
-					reason = "RopeBlocked";
+					reason = "ReachedLava";
 					return true;
 				}
 				return false;

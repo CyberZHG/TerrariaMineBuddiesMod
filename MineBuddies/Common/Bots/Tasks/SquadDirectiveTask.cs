@@ -176,7 +176,10 @@ public sealed class SquadDirectiveTask : BotTask
 			}
 			case SquadWork.Rope:
 			{
-				if (Bot.Hands.PlaceRope(tile))
+				// Dig a solid tile out of the rope's spot first, then string the rope.
+				if (Blocking(tile))
+					Bot.Hands.Dig(tile);
+				else if (Bot.Hands.PlaceRope(tile))
 					DropClaim();
 				break;
 			}
