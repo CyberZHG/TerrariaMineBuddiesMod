@@ -32,7 +32,9 @@ public static class BuddyPlanner
 		new HealingPotionGoal(),
 		new RopeGoal(),
 		new AmmoGoal(),
-		new WaterproofTorchGoal()
+		new WaterproofTorchGoal(),
+		// At base, keep a reserve of non-wood platforms and rope ready for the next build job.
+		new BuildReserveGoal()
 	};
 
 	public static void Reset() => goals = null;

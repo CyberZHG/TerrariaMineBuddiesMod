@@ -390,17 +390,33 @@ public sealed class RopeGoal : ProgressionGoal
 		Inventory.Items(avatar).Where(item => item.createTile >= 0 && Terraria.Main.tileRope[item.createTile]).Sum(item => item.stack);
 }
 
+// Non-wood platform item types (stone, cactus, ice, slime, bone, brick, …) — buddies stock
+// and lay whichever they can make/buy, never wood (MayUseWood stays false, so the planner
+// skips wood-plank recipes). Built once from the item set.
+public static class BuildMaterials
+{
+	static int[] platforms;
+
+	public static int[] Platforms => platforms ??= ContentSamples.ItemsByType.Values
+		.Where(item => item.createTile >= 0 && TileID.Sets.Platforms[item.createTile]
+			&& item.type != ItemID.WoodPlatform && !ResourceSources.IsWood(item.type))
+		.Select(item => item.type)
+		.ToArray();
+
+	public static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };
+}
+
 // Keeps a buddy supplied with planks/rope while a squad build run is under way: it withdraws
-// from the base or crafts more (platforms from wood), scoped so it is dormant the rest of the
-// time. If nothing can be obtained the run's task ends the job ("out of material").
+// from the base, crafts a non-wood platform at a station, or buys rope — scoped so it is
+// dormant the rest of the time. If nothing can be obtained the run's task ends the job.
 public sealed class SquadBuildMaterialGoal : ProgressionGoal
 {
-	const int RestockTo = 40;
+	// Small top-up so one buddy doesn't sweep the whole stock — each takes a share and comes
+	// back for more, and teammates aren't starved.
+	const int RestockTo = 16;
 
-	static readonly int[] Ropes = { ItemID.Rope, ItemID.WebRope, ItemID.VineRope, ItemID.SilkRope };
-	// Stone planks only — buddies never spend wood. A platform run restocks by crafting from
-	// stone (or withdrawing stone planks) at the base; rope restocks by buying/withdrawing.
-	static readonly int[] Platforms = { ItemID.StonePlatform };
+	static int[] Ropes => BuildMaterials.Ropes;
+	static int[] Platforms => BuildMaterials.Platforms;
 
 	public override bool MayUseWood => false;
 
@@ -416,8 +432,46 @@ public sealed class SquadBuildMaterialGoal : ProgressionGoal
 		// Never send buddies off mining raw material for a squad job — only fetch from the
 		// base, craft at a station, or buy. If it can only be gathered, treat it as unobtainable
 		// so the run ends with "out of material" instead of buddies wandering off to dig.
+		if (step is GatherStep)
+			return PlanStep.Idle;
+		// Don't pile onto a stack a teammate is already withdrawing — wait and re-check, so one
+		// buddy doesn't sweep the whole supply out from under the others.
+		if (step is WithdrawStep withdraw && BotWorldSystem.Bots.Any(mate =>
+			mate != bot && mate.FactionId == bot.FactionId && mate.IsAlive && mate.Brain.Plan is WithdrawStep other && other.ItemType == withdraw.ItemType))
+			return PlanStep.Idle;
+		return step;
+	}
+}
+
+// Keeps every buddy carrying a reserve of non-wood platforms and some rope for the next squad
+// build job, made/bought/withdrawn while it is at the base (so stations and the merchant are in
+// reach). Dormant away from base, so no buddy treks home from real work just to top up.
+public sealed class BuildReserveGoal : ProgressionGoal
+{
+	const int PlatformReserve = 24;
+	const int RopeReserve = 40;
+
+	public override bool MayUseWood => false;
+
+	public override bool AppliesTo(Bot bot) => Shops.WithinShoppingTrip(bot, bot.Faction.BaseCenter);
+
+	public override bool IsMet(Bot bot) =>
+		CountPlatforms(bot) >= PlatformReserve && RopeCount(bot.Avatar) >= RopeReserve;
+
+	public override PlanStep Plan(Bot bot)
+	{
+		var step = CountPlatforms(bot) < PlatformReserve
+			? ProgressionPlanner.ObtainAnyAmount(bot, BuildMaterials.Platforms, PlatformReserve)
+			: ProgressionPlanner.ObtainAnyAmount(bot, BuildMaterials.Ropes, RopeReserve);
+		// Keep the reserve cheap: only make/buy/withdraw it, never go mining raw for it.
 		return step is GatherStep ? PlanStep.Idle : step;
 	}
+
+	static int CountPlatforms(Bot bot) =>
+		Inventory.Items(bot.Avatar).Where(item => item.createTile >= 0 && TileID.Sets.Platforms[item.createTile]).Sum(item => item.stack);
+
+	static int RopeCount(Terraria.Player avatar) =>
+		Inventory.Items(avatar).Where(item => item.createTile >= 0 && Terraria.Main.tileRope[item.createTile]).Sum(item => item.stack);
 }
 
 public sealed class StorageGoal : ProgressionGoal
