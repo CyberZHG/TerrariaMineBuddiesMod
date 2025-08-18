@@ -247,7 +247,10 @@ public sealed class SquadDirectiveTask : BotTask
 	bool TryWarpToWork(Point work)
 	{
 		var body = Bot.Npc;
-		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
+		// A commanded squad job is allowed to teleport a far buddy to the work even in view — the
+		// player asked for it, and otherwise buddies near a home player can never reach a distant
+		// job (they are "seen" and walking that far routinely fails).
+		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks)
 			return false;
 		if (Bot.Vitals.DeathAt != 0 && Main.GameUpdateCount - Bot.Vitals.DeathAt < DeathWarpSuppressTicks)
 			return false;
@@ -278,11 +281,8 @@ public sealed class SquadDirectiveTask : BotTask
 				{
 					foreach (int y in dy == 0 ? new[] { cy } : new[] { cy + dy, cy - dy })
 					{
-						if (!StandableAt(x, y, bodyRows))
-							continue;
-						var feet = new Vector2((x + 0.5f) * 16f, (y + 1) * 16f);
-						if (!PlayerView.AnyoneSees(feet - new Vector2(0f, body.height / 2f)))
-							return feet;
+						if (StandableAt(x, y, bodyRows))
+							return new Vector2((x + 0.5f) * 16f, (y + 1) * 16f);
 					}
 				}
 			}

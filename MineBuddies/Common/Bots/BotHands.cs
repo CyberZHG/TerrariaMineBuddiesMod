@@ -391,6 +391,10 @@ public sealed class BotHands
 	{
 		if (item == null || item.createTile < 0)
 			return false;
+		// Never drop a block/plank into lava — that would wipe the lava out. (Bridging over a
+		// lava pit still works: the plank sits in the air above the surface, not in the lava.)
+		if (WorldGen.InWorld(tile.X, tile.Y, 1) && Main.tile[tile.X, tile.Y].LiquidAmount > 0 && Main.tile[tile.X, tile.Y].LiquidType == LiquidID.Lava)
+			return false;
 		if (TileObjectData.GetTileData(item.createTile, item.placeStyle) == null)
 			return !Main.tile[tile.X, tile.Y].HasTile;
 		return TileObject.CanPlace(tile.X, tile.Y, item.createTile, item.placeStyle, 1, out _, onlyCheck: true);
