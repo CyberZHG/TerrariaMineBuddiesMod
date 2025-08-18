@@ -41,7 +41,6 @@ public sealed class BotBrain
 		tasks = new BotTask[]
 		{
 			new EscapeTask(bot),
-			new FleeTask(bot),
 			new FightTask(bot),
 			new SquadDirectiveTask(bot),
 			new PickupTask(bot),

@@ -26,6 +26,12 @@ public sealed class FollowTask : BotTask
 	public override string NameKey => "Follow";
 
 	const float CatchUpScore = 30f;
+	// Beyond this from a player who is home, a stranded buddy still regroups instead of being
+	// left scattered across the map.
+	const float RegroupRange = 110f;
+	// Follow is held under the squad task's priority (85) during a job, so working buddies stay
+	// put while idle ones can still regroup.
+	const float SquadFollowCap = 55f;
 	// Once a buddy has drifted well past its follow distance, catching up outranks
 	// mining and critter-catching, so nobody gets left behind underground.
 	const float MaxFollowScore = 100f;
@@ -80,13 +86,6 @@ public sealed class FollowTask : BotTask
 	{
 		urgent = false;
 		var owner = Owner;
-		// On a squad job the buddy is committed to the work (and may be far from the player,
-		// restocking or warping about) — it must not be pulled back to keep follow distance.
-		if (Systems.SquadDirectives.Active)
-		{
-			catchingUp = false;
-			return 0f;
-		}
 		if (owner == null || Bot.Npc == null || StorageBase.IsBuilder(Bot.Id))
 		{
 			// The storage-base builder stays at the site; it must not be yanked back
@@ -104,23 +103,29 @@ public sealed class FollowTask : BotTask
 			catchingUp = false;
 			return 0f;
 		}
-		// Near home (the world spawn or the storage base), buddies do their own thing —
-		// build, idle, potter about — rather than huddling around the player. They only
-		// trail once the player heads out into the world.
-		if (StorageBase.WithinHomeZone(owner.Center))
+		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
+		// Near home (the world spawn or the storage base), buddies do their own thing — build,
+		// idle, potter about — rather than huddling around the player. But a buddy stranded far
+		// off (scattered by a squad job, a flee, or a long trek) still regroups to the player
+		// when they are home, so a dead-and-respawned player isn't left with buddies all over
+		// the map that never come back.
+		if (StorageBase.WithinHomeZone(owner.Center) && gap < RegroupRange)
 		{
 			catchingUp = false;
 			return 0f;
 		}
 		float keep = KeepDistance(owner);
-		float gap = Vector2.Distance(Bot.Center, owner.Center) / 16f;
 		if (!catchingUp && gap > keep + SlackTiles)
 			catchingUp = true;
 		if (!catchingUp)
 			return 0f;
 		urgent = gap > keep + UrgentTiles;
 		float reach = MathHelper.Clamp((gap - keep) / EscalateTiles, 0f, 1f);
-		return MathHelper.Lerp(CatchUpScore, MaxFollowScore, reach);
+		float score = MathHelper.Lerp(CatchUpScore, MaxFollowScore, reach);
+		// On a squad job the buddy is committed to the work, so follow is held well below the
+		// squad task's own priority — a working buddy stays on the job, but an idle one (or one
+		// that can't engage) is still free to regroup rather than scatter.
+		return Systems.SquadDirectives.Active ? Math.Min(score, SquadFollowCap) : score;
 	}
 
 	void MatchTeam(Player owner)
