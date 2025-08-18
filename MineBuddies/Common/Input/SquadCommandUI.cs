@@ -126,10 +126,11 @@ public static class SquadCommandUI
 	{
 		Label(sb, label, x, y + 3, tone, 0.75f);
 		float cx = x + labelW;
+		// Order the directions as they lie on screen: left, down, right.
 		cx += Chip(sb, T("Left"), cx, y, tone, () => Issue(kind, SquadDir.Left));
-		cx += Chip(sb, T("Right"), cx, y, tone, () => Issue(kind, SquadDir.Right));
 		if (allowDown)
-			Chip(sb, T("Down"), cx, y, tone, () => Issue(kind, SquadDir.Down));
+			cx += Chip(sb, T("Down"), cx, y, tone, () => Issue(kind, SquadDir.Down));
+		Chip(sb, T("Right"), cx, y, tone, () => Issue(kind, SquadDir.Right));
 		return y + RowH;
 	}
 

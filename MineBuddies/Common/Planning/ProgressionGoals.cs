@@ -179,6 +179,7 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 			case CombatStyle.Magic: yield return GearKind.MagicWeapon; break;
 			case CombatStyle.Summon: yield return GearKind.SummonWeapon; break;
 		}
+		yield return GearKind.Hook;
 		yield return GearKind.Head;
 		yield return GearKind.Body;
 		yield return GearKind.Legs;
@@ -199,7 +200,8 @@ public sealed class CraftableUpgradeGoal : ProgressionGoal
 		// but drops thrown consumables like Holy Water or Explosive Bunny, which have damage
 		// yet are not a weapon a buddy equips — chasing them just burned stored materials.
 		.Where(recipe => recipe.createItem.maxStack == 1
-			&& (recipe.createItem.headSlot >= 0 || recipe.createItem.bodySlot >= 0 || recipe.createItem.legSlot >= 0 || recipe.createItem.pick > 0 || recipe.createItem.damage > 0))
+			&& (recipe.createItem.headSlot >= 0 || recipe.createItem.bodySlot >= 0 || recipe.createItem.legSlot >= 0 || recipe.createItem.pick > 0 || recipe.createItem.damage > 0
+				|| Equipment.PowerOf(recipe.createItem, GearKind.Hook) > 0)) // a grappling hook (e.g. a gem hook crafted from gems)
 		.ToList();
 
 	static PlanStep StoredUpgrade(Bot bot)
