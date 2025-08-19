@@ -180,11 +180,18 @@ public sealed class SquadDirectiveTask : BotTask
 			}
 			case SquadWork.Rope:
 			{
-				// Dig a solid tile out of the rope's spot first, then string the rope.
+				// Dig a solid tile out of the rope's spot first, then string the rope. If vanilla
+				// won't let the rope attach yet (its neighbour above isn't strung), drop the claim
+				// so another placeable tile is taken instead of jamming on this one.
 				if (Blocking(tile))
+				{
 					Bot.Hands.Dig(tile);
-				else if (Bot.Hands.PlaceRope(tile))
-					DropClaim();
+				}
+				else
+				{
+					Bot.Hands.PlaceRope(tile); // succeeds only where vanilla lets the rope attach
+					DropClaim();                // placed or not, release so a placeable tile is taken next
+				}
 				break;
 			}
 		}

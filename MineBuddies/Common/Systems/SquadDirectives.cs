@@ -160,7 +160,14 @@ public sealed class SquadDirectives : ModSystem
 	// Only a dig-to-edge run looks ahead (for throughput). Dig-to-cavity must not pre-dig the
 	// slices the cavity check inspects; platform/rope runs must build in order so each plank/
 	// rope has its neighbour to attach to (a platform can't be laid in mid-air).
-	public static int Window => Kind == SquadKind.DigToEdge ? 4 : 0;
+	public static int Window => Kind switch
+	{
+		SquadKind.DigToEdge => 4,
+		// A rope run looks ahead so buddies clear the channel (and spread out) while one strings
+		// the rope; native placement keeps the rope itself in order (an unanchored tile just fails).
+		SquadKind.RopeRun => 6,
+		_ => 0
+	};
 
 	public override void PostUpdateWorld()
 	{
