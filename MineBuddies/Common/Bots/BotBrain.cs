@@ -52,6 +52,7 @@ public sealed class BotBrain
 			new GatherTask(bot),
 			new HuntTask(bot),
 			new LootTask(bot),
+			new RescueTask(bot),
 			new RopeColumnTask(bot),
 			new FillTileTask(bot),
 			new BuyTask(bot),
