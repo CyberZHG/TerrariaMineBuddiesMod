@@ -118,7 +118,7 @@ public sealed class SquadDirectives : ModSystem
 
 	public static bool WorkDone((Point tile, SquadWork work) item) => item.work switch
 	{
-		SquadWork.Dig => !IsBlocking(item.tile),
+		SquadWork.Dig => !IsBlocking(item.tile) && !ClutterToBreak(item.tile),
 		SquadWork.Platform => IsWalkableFloor(item.tile),
 		SquadWork.Rope => IsRope(item.tile),
 		_ => true
@@ -147,6 +147,18 @@ public sealed class SquadDirectives : ModSystem
 	static bool IsWalkableFloor(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].HasTile
 		&& (Main.tileSolid[Main.tile[t.X, t.Y].TileType] || TileID.Sets.Platforms[Main.tile[t.X, t.Y].TileType]);
 	static bool IsLava(Point t) => WorldGen.InWorld(t.X, t.Y, 1) && Main.tile[t.X, t.Y].LiquidAmount > 0 && Main.tile[t.X, t.Y].LiquidType == LiquidID.Lava;
+
+	// A pot or statue sitting in the dig lane: knocked down (for its loot and a clean tunnel)
+	// unless it's in a player's house or the base, where it's left alone. A protected one is
+	// treated as already clear so it never stalls the dig.
+	static bool ClutterToBreak(Point t)
+	{
+		if (!WorldGen.InWorld(t.X, t.Y, 1) || !Main.tile[t.X, t.Y].HasTile)
+			return false;
+		int type = Main.tile[t.X, t.Y].TileType;
+		return (type == TileID.Pots || type == TileID.Statues)
+			&& !Building.PlayerHouse.Protects(t.X, t.Y) && !Building.StorageBase.Contains(t.X, t.Y);
+	}
 
 	// The world coordinate a buddy heads for to work this item.
 	public static Vector2 WorkCenter(Point tile) => new(tile.X * 16f + 8f, tile.Y * 16f + 8f);

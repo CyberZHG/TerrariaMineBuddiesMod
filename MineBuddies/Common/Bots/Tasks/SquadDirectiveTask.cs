@@ -157,9 +157,10 @@ public sealed class SquadDirectiveTask : BotTask
 				var result = Bot.Hands.Dig(tile);
 				if (result is ToolResult.Unbreakable or ToolResult.NoTool)
 				{
-					// Headroom for a platform run is only nice-to-have; a dig tunnel that
-					// cannot break through has genuinely hit its end.
-					if (SquadDirectives.Kind is SquadKind.DigToCavity or SquadKind.DigToEdge)
+					// Headroom for a platform run is only nice-to-have; a dig tunnel that cannot
+					// break through a solid wall has genuinely hit its end. An unbreakable bit of
+					// clutter (a protected statue) is just skipped, not treated as the end.
+					if ((SquadDirectives.Kind is SquadKind.DigToCavity or SquadKind.DigToEdge) && Blocking(tile))
 						SquadDirectives.Report("Undiggable");
 					DropClaim();
 				}
