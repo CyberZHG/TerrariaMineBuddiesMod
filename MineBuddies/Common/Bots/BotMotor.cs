@@ -1264,6 +1264,15 @@ public sealed class BotMotor
 	{
 		if (climbingRopeAt == Main.GameUpdateCount || wantsJump || npc.velocity.Y < 0f || !OnRope(npc))
 			return;
+		// Deliberately heading down (the target is well below — a rope-down build, or a descent to
+		// a job down the rope): ride the rope down at rope speed instead of clamping to it. Holding
+		// here is what left buddies inching down a rope they were trying to descend.
+		if (destination is Vector2 dest && dest.Y > npc.Center.Y + 24f)
+		{
+			npc.GravityMultiplier = MultipliableFloat.One * 0f;
+			npc.velocity.Y = Math.Min(Math.Max(npc.velocity.Y, 0f) + 0.4f, RopeDescendMax);
+			return;
+		}
 		var body = BodyTiles.Of(npc);
 		if (Math.Min(DropDepth(body.Left, body.Bottom), DropDepth(body.Right, body.Bottom)) <= AffordableFall)
 			return;
