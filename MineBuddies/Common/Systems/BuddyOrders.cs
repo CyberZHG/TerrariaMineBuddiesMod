@@ -25,6 +25,8 @@ public sealed class BuddyOrders : ModSystem
 
 	public static OrderMode NextMode => (OrderMode)(((byte)Mode + 1) % 2);
 
+	static uint announceAt;
+
 	public override void OnWorldLoad()
 	{
 		// A joining client clears to defaults, then asks the host for the real state.
@@ -34,6 +36,19 @@ public sealed class BuddyOrders : ModSystem
 			NoDig = NoPlace = false;
 			Send(Mode, NoDig, NoPlace, toClient: -1, query: true);
 		}
+		// Remind the player if the buddies are parked on Hold, once the (possibly synced) state
+		// has settled — so a world entered with buddies holding doesn't look like they're just
+		// refusing to come.
+		announceAt = Main.GameUpdateCount + 180;
+	}
+
+	public override void PostUpdateEverything()
+	{
+		if (announceAt == 0 || Main.GameUpdateCount < announceAt)
+			return;
+		announceAt = 0;
+		if (Mode == OrderMode.Hold && !Main.dedServ && !Main.gameMenu)
+			Main.NewText(Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.UI.BuddiesHolding"), 255, 220, 120);
 	}
 
 	public override void SaveWorldData(TagCompound tag)

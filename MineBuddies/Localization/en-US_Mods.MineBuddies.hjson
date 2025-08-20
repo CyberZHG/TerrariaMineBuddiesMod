@@ -1,6 +1,7 @@
 Factions.Name0: Buddies
 
 UI: {
+	BuddiesHolding: Your buddies are holding position — switch it off with the Commander's Baton (or the orders strip) to have them follow.
 	BotDied: "{0} was defeated."
 	TidyingStorage: Tidying the storage
 }

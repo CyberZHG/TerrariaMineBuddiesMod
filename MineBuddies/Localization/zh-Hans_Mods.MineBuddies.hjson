@@ -1,6 +1,7 @@
 Factions.Name0: 伙伴
 
 UI: {
+	BuddiesHolding: 你的伙伴处于『原地待命』状态——用指挥棒(或命令条)切换掉,它们才会跟随行动。
 	BotDied: "{0} 被击败了。"
 	TidyingStorage: 正在整理储物
 }

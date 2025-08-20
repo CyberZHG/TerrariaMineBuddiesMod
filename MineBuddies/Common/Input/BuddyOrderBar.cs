@@ -26,12 +26,14 @@ public static class BuddyOrderBar
 
 	const string LocPrefix = "Mods.MineBuddies.OrderBar.";
 
-	public static float DrawRow(SpriteBatch sb, float x, float y)
+	// allowClicks is false while a host panel (the Commander's Baton) has not yet armed input,
+	// so the press that opened the panel can't fall straight through and toggle an order.
+	public static float DrawRow(SpriteBatch sb, float x, float y, bool allowClicks = true)
 	{
 		float start = x;
-		x += Chip(sb, Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)), x, y, ModeTone, BuddyOrders.CycleMode);
-		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")), x, y, BuddyOrders.NoDig ? OffTone : OnTone, BuddyOrders.ToggleNoDig);
-		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")), x, y, BuddyOrders.NoPlace ? OffTone : OnTone, BuddyOrders.ToggleNoPlace);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)), x, y, ModeTone, BuddyOrders.CycleMode, allowClicks);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")), x, y, BuddyOrders.NoDig ? OffTone : OnTone, BuddyOrders.ToggleNoDig, allowClicks);
+		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")), x, y, BuddyOrders.NoPlace ? OffTone : OnTone, BuddyOrders.ToggleNoPlace, allowClicks);
 		return x - start;
 	}
 
@@ -50,7 +52,7 @@ public static class BuddyOrderBar
 
 	static float ChipW(string text) => FontAssets.MouseText.Value.MeasureString(text).X * ChipScale + ChipPadX * 2 + ChipGap;
 
-	static float Chip(SpriteBatch sb, string text, float x, float y, Color color, Action onClick)
+	static float Chip(SpriteBatch sb, string text, float x, float y, Color color, Action onClick, bool allowClicks = true)
 	{
 		var font = FontAssets.MouseText.Value;
 		var size = font.MeasureString(text) * ChipScale;
@@ -62,7 +64,7 @@ public static class BuddyOrderBar
 		if (over && Main.LocalPlayer != null)
 		{
 			Main.LocalPlayer.mouseInterface = true;
-			if (Main.mouseLeft && Main.mouseLeftRelease)
+			if (allowClicks && Main.mouseLeft && Main.mouseLeftRelease)
 			{
 				Main.mouseLeftRelease = false;
 				onClick();

@@ -113,7 +113,7 @@ public static class SquadCommandUI
 
 		// Reuse the order bar's chips (Work/Hold, no-dig, no-place).
 		Label(sb, T("Orders"), x, y + 3, Head, 0.75f);
-		BuddyOrderBar.DrawRow(sb, x + labelW, y + 3);
+		BuddyOrderBar.DrawRow(sb, x + labelW, y + 3, armed);
 		y += RowH;
 
 		// Cancel the running job / close the panel.
