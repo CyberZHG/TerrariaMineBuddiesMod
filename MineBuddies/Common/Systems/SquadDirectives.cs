@@ -118,7 +118,11 @@ public sealed class SquadDirectives : ModSystem
 
 	public static bool WorkDone((Point tile, SquadWork work) item) => item.work switch
 	{
-		SquadWork.Dig => !IsBlocking(item.tile) && !ClutterToBreak(item.tile),
+		// For a rope run the two side columns must be cleared of any rope too: vanilla refuses to
+		// place a rope with another rope right beside it, so an existing parallel rope has to come
+		// down first or the centre rope can never attach.
+		SquadWork.Dig => !IsBlocking(item.tile) && !ClutterToBreak(item.tile)
+			&& !(Kind == SquadKind.RopeRun && IsRope(item.tile)),
 		SquadWork.Platform => IsWalkableFloor(item.tile),
 		SquadWork.Rope => IsRope(item.tile),
 		_ => true

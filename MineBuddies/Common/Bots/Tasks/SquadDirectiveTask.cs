@@ -120,13 +120,18 @@ public sealed class SquadDirectiveTask : BotTask
 			DropClaim();
 			return;
 		}
-		TakeClaim(target);
 		var center = SquadDirectives.WorkCenter(target);
 		if (!CanReach(target, work))
 		{
-			// A long way off — most often just back from a restock run to the base — and
-			// nobody is watching: warp onto a hidden spot by the work rather than trudge all
-			// the way back, the same courtesy as the follow catch-up warp.
+			// Don't reserve a tile we can't work yet: a buddy walking back from a restock run (or
+			// one that just died and is trudging in from the base) must not hold the frontier tile
+			// the whole way and stall the slice — a closer buddy should take it. We only claim
+			// once we're actually in reach, below.
+			DropClaim();
+			// A long way off — most often just back from a restock run to the base — and nobody is
+			// watching: warp onto a hidden spot by the work rather than trudge all the way back,
+			// the same courtesy as the follow catch-up warp. Only ever unseen→unseen, so the player
+			// never sees a buddy blink out of view or pop in beside them.
 			float gapTiles = Vector2.Distance(Bot.Center, center) / 16f;
 			if (gapTiles > FarWarpTiles && TryWarpToWork(target))
 				return;
@@ -135,10 +140,9 @@ public sealed class SquadDirectiveTask : BotTask
 			// below the platform and crawling along underneath.
 			var approach = work == SquadWork.Platform ? center - new Vector2(0f, 16f) : center;
 			Bot.Motor.MoveTo(approach, ReachRadius);
-			if (Bot.Motor.IsStuck)
-				DropClaim(); // let someone better placed take it
 			return;
 		}
+		TakeClaim(target);
 		Bot.Motor.Stop();
 		Bot.Motor.Face(center);
 		Do(target, work);
@@ -255,10 +259,11 @@ public sealed class SquadDirectiveTask : BotTask
 	bool TryWarpToWork(Point work)
 	{
 		var body = Bot.Npc;
-		// A commanded squad job is allowed to teleport a far buddy to the work even in view — the
-		// player asked for it, and otherwise buddies near a home player can never reach a distant
-		// job (they are "seen" and walking that far routinely fails).
-		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks)
+		// Strictly unseen→unseen, like the follow catch-up warp: never fire while anyone can see the
+		// buddy (so it doesn't visibly blink away from where it was), and only land on a spot no one
+		// can see (so it doesn't pop in beside the player — which happened when the job's frontier
+		// started right at the player's feet). A watched buddy just walks off-screen first, then warps.
+		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
 			return false;
 		if (Bot.Vitals.DeathAt != 0 && Main.GameUpdateCount - Bot.Vitals.DeathAt < DeathWarpSuppressTicks)
 			return false;
@@ -305,7 +310,9 @@ public sealed class SquadDirectiveTask : BotTask
 		for (int row = 0; row < bodyRows; row++)
 			if (TileQuery.IsSolid(x, feetY - row))
 				return false;
-		return true;
+		// The landing must itself be off every screen, so a buddy never materialises in view.
+		var midBody = new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f - bodyRows * 16f / 2f);
+		return !PlayerView.AnyoneSees(midBody);
 	}
 
 	void TakeClaim(Point tile)
