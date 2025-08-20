@@ -617,7 +617,11 @@ public sealed class BotHands
 		// upgrade path). Only a buddy with no weapon of its own class falls back to anything.
 		if (OwnsWeaponOfStyle(style))
 			return PickWeapon(style, flier, requireUsable: true) ?? PickWeapon(style, flier, requireUsable: false);
-		return PickWeapon(null, flier, requireUsable: true) ?? PickWeapon(null, flier, requireUsable: false);
+		// No weapon of its own class: it has to borrow another class's weapon, so commit to the
+		// single best one it holds rather than letting "best usable right now" swap between, say, a
+		// magic staff and a ranged gun every time mana or ammo runs low (which reads as a nonsense
+		// "upgrade" from one class to an unrelated one). Usability only breaks a tie.
+		return PickWeapon(null, flier, requireUsable: false) ?? PickWeapon(null, flier, requireUsable: true);
 	}
 
 	bool OwnsWeaponOfStyle(CombatStyle style) =>
