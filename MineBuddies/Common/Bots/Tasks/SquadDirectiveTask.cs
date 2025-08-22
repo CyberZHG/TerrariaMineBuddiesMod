@@ -128,6 +128,10 @@ public sealed class SquadDirectiveTask : BotTask
 			// the whole way and stall the slice — a closer buddy should take it. We only claim
 			// once we're actually in reach, below.
 			DropClaim();
+			// Stringing a rope downward: ride the rope straight down to the next cell fast (the same
+			// direct slide the hellevator uses), rather than inching via the motor's rope handling.
+			if (SquadDirectives.Kind == SquadKind.RopeRun && SquadDirectives.Dir == SquadDir.Down && SlideDownRope(center))
+				return;
 			// A long way off — most often just back from a restock run to the base — and nobody is
 			// watching: warp onto a hidden spot by the work rather than trudge all the way back,
 			// the same courtesy as the follow catch-up warp. Only ever unseen→unseen, so the player
@@ -313,6 +317,34 @@ public sealed class SquadDirectiveTask : BotTask
 		// The landing must itself be off every screen, so a buddy never materialises in view.
 		var midBody = new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f - bodyRows * 16f / 2f);
 		return !PlayerView.AnyoneSees(midBody);
+	}
+
+	const float RopeSlideSpeed = 6f;
+
+	// Nudge the body straight down the rope toward a cell below it, fast, bypassing the motor's
+	// fall-guard (which otherwise pins a buddy to a rope it is trying to descend). Only slides
+	// while on a rope, aligned over the column, with clear space just below.
+	bool SlideDownRope(Vector2 spot)
+	{
+		var body = Bot.Npc;
+		if (body == null || !Bot.Motor.OnRopeNow)
+			return false;
+		if (Math.Abs(Bot.Center.X - spot.X) > 16f * 2.5f || Bot.Center.Y >= spot.Y - 8f)
+			return false;
+		float nudge = Math.Clamp(spot.X - Bot.Center.X, -RopeSlideSpeed, RopeSlideSpeed);
+		int row = (int)((body.position.Y + body.height + RopeSlideSpeed) / 16f);
+		for (int x = (int)((body.position.X + nudge) / 16f); x <= (int)((body.position.X + nudge + body.width - 1) / 16f); x++)
+			if (TileQuery.IsSolid(x, row) && !TileQuery.IsPlatform(x, row))
+				return false; // something solid below — let the normal path handle it
+		Bot.Motor.Stop();
+		if (Bot.Grapple.IsAttached)
+			Bot.Grapple.Release(body, jump: false);
+		body.position.X += nudge;
+		body.position.Y += RopeSlideSpeed;
+		body.velocity = Vector2.Zero;
+		Bot.Vitals.Teleported(body);
+		Bot.Watchdog.RecordProgress();
+		return true;
 	}
 
 	void TakeClaim(Point tile)
