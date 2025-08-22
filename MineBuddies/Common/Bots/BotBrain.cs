@@ -216,7 +216,8 @@ public sealed class BotBrain
 		{
 			StatBoosters.ConsumeUsable(bot);
 			Bags.OpenOneAtHome(bot);
-			BannerHanger.HangWhereFound(bot);
+			// Banners from monster kills are routed to the player (BannerCredit), so buddies never
+			// hang them — the player decides where their own banners go.
 			bot.Hands.DrinkObsidianSkinIfInHell();
 			Inventory.TidySpecialSlots(bot.Avatar);
 		}
