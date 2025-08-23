@@ -255,8 +255,10 @@ public sealed class SquadDirectiveTask : BotTask
 	const float FarWarpTiles = 80f;
 	const int WarpCooldownTicks = 60;
 	const uint DeathWarpSuppressTicks = 2 * 60 * 60;
-	const int WarpColumnSearch = 4;
-	const int WarpVerticalSearch = 30;
+	// Far enough to clear any player's view box in every direction (plus a margin), so the search
+	// can always reach an off-screen spot; it returns the nearest one, so a buddy lands just past
+	// the edge of the screen closest to the work, not miles away.
+	const int MaxWarpSearch = 150;
 
 	uint lastWarpAt;
 
@@ -284,51 +286,49 @@ public sealed class SquadDirectiveTask : BotTask
 		return true;
 	}
 
-	// Closest any warp may land to a player: close enough to be "by the work", far enough that a
-	// buddy never materialises right at the player's feet.
-	const float MinPlayerGapPx = 16f * 9f;
-
-	static bool FarEnoughFromPlayers(Vector2 feet)
-	{
-		for (int i = 0; i < Main.maxPlayers; i++)
-		{
-			var p = Main.player[i];
-			if (p is { active: true, dead: false } && Vector2.Distance(p.Center, feet) < MinPlayerGapPx)
-				return false;
-		}
-		return true;
-	}
-
-	// A standable spot near the work tile, searched outward in nearby columns and up/down for solid
-	// footing (a dug tunnel keeps its floor, so there is somewhere to land beside the frontier).
+	// The off-screen standable spot closest to the work: rings outward from the work by Chebyshev
+	// distance and returns the first hidden one with solid footing, so a buddy lands just past the
+	// nearest screen edge to the job (not far away) and walks the rest in — never materialising in
+	// anyone's view.
 	static Vector2? FindHiddenStand(int cx, int cy, int bodyRows, NPC body)
 	{
-		for (int dx = 0; dx <= WarpColumnSearch; dx++)
+		for (int r = 0; r <= MaxWarpSearch; r++)
+			if (RingStand(cx, cy, r, bodyRows) is Vector2 feet)
+				return feet;
+		return null;
+	}
+
+	// The cells exactly r tiles away (Chebyshev) from the work — the perimeter of the r-ring.
+	static Vector2? RingStand(int cx, int cy, int r, int bodyRows)
+	{
+		if (r == 0)
+			return StandableAt(cx, cy, bodyRows) ? Feet(cx, cy) : null;
+		for (int dx = -r; dx <= r; dx++)
 		{
-			foreach (int x in dx == 0 ? new[] { cx } : new[] { cx - dx, cx + dx })
-			{
-				for (int dy = 0; dy <= WarpVerticalSearch; dy++)
-				{
-					foreach (int y in dy == 0 ? new[] { cy } : new[] { cy + dy, cy - dy })
-					{
-						if (StandableAt(x, y, bodyRows))
-							return new Vector2((x + 0.5f) * 16f, (y + 1) * 16f);
-					}
-				}
-			}
+			if (StandableAt(cx + dx, cy - r, bodyRows)) return Feet(cx + dx, cy - r);
+			if (StandableAt(cx + dx, cy + r, bodyRows)) return Feet(cx + dx, cy + r);
+		}
+		for (int dy = -r + 1; dy <= r - 1; dy++)
+		{
+			if (StandableAt(cx - r, cy + dy, bodyRows)) return Feet(cx - r, cy + dy);
+			if (StandableAt(cx + r, cy + dy, bodyRows)) return Feet(cx + r, cy + dy);
 		}
 		return null;
 	}
 
+	static Vector2 Feet(int x, int y) => new((x + 0.5f) * 16f, (y + 1) * 16f);
+
 	static bool StandableAt(int x, int feetY, int bodyRows)
 	{
+		// Must be off every screen first (cheap reject for the many in-view cells near the work).
+		if (PlayerView.AnyoneSees(new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f - bodyRows * 8f)))
+			return false;
 		if (!WorldGen.InWorld(x, feetY - bodyRows, 5) || !TileQuery.CanStandOn(x, feetY + 1) || TileQuery.TouchesLava(x, feetY))
 			return false;
 		for (int row = 0; row < bodyRows; row++)
 			if (TileQuery.IsSolid(x, feetY - row))
 				return false;
-		// Near the work is fine; right on top of a player is not.
-		return FarEnoughFromPlayers(new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f));
+		return true;
 	}
 
 	const float RopeSlideSpeed = 6f;
