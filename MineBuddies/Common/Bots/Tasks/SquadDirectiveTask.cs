@@ -263,11 +263,10 @@ public sealed class SquadDirectiveTask : BotTask
 	bool TryWarpToWork(Point work)
 	{
 		var body = Bot.Npc;
-		// Strictly unseen→unseen, like the follow catch-up warp: never fire while anyone can see the
-		// buddy (so it doesn't visibly blink away from where it was), and only land on a spot no one
-		// can see (so it doesn't pop in beside the player — which happened when the job's frontier
-		// started right at the player's feet). A watched buddy just walks off-screen first, then warps.
-		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks || PlayerView.AnyoneSees(body.Center))
+		// A commanded buddy may warp close to the job even when the player is nearby watching — it
+		// just must not pop in right at the player's feet (see StandableAt's player-gap check), and
+		// a job starting at the player's own spot keeps buddies walking the short way in instead.
+		if (body == null || Main.GameUpdateCount - lastWarpAt < WarpCooldownTicks)
 			return false;
 		if (Bot.Vitals.DeathAt != 0 && Main.GameUpdateCount - Bot.Vitals.DeathAt < DeathWarpSuppressTicks)
 			return false;
@@ -281,13 +280,27 @@ public sealed class SquadDirectiveTask : BotTask
 		if (Bot.Grapple.IsAttached)
 			Bot.Grapple.Release(body, jump: false); // don't leave a hook stretched to where we were
 		lastWarpAt = Main.GameUpdateCount;
-		BotDiagnostics.Log(Bot, $"warped unseen to {Bot.CenterTile} to rejoin the squad job");
+		BotDiagnostics.Log(Bot, $"warped to {Bot.CenterTile} to rejoin the squad job");
 		return true;
 	}
 
-	// A standable spot near the work tile whose location nobody can see, searched outward in
-	// nearby columns and up/down for solid footing (a dug tunnel keeps its floor, so there is
-	// somewhere to land beside the frontier).
+	// Closest any warp may land to a player: close enough to be "by the work", far enough that a
+	// buddy never materialises right at the player's feet.
+	const float MinPlayerGapPx = 16f * 9f;
+
+	static bool FarEnoughFromPlayers(Vector2 feet)
+	{
+		for (int i = 0; i < Main.maxPlayers; i++)
+		{
+			var p = Main.player[i];
+			if (p is { active: true, dead: false } && Vector2.Distance(p.Center, feet) < MinPlayerGapPx)
+				return false;
+		}
+		return true;
+	}
+
+	// A standable spot near the work tile, searched outward in nearby columns and up/down for solid
+	// footing (a dug tunnel keeps its floor, so there is somewhere to land beside the frontier).
 	static Vector2? FindHiddenStand(int cx, int cy, int bodyRows, NPC body)
 	{
 		for (int dx = 0; dx <= WarpColumnSearch; dx++)
@@ -314,9 +327,8 @@ public sealed class SquadDirectiveTask : BotTask
 		for (int row = 0; row < bodyRows; row++)
 			if (TileQuery.IsSolid(x, feetY - row))
 				return false;
-		// The landing must itself be off every screen, so a buddy never materialises in view.
-		var midBody = new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f - bodyRows * 16f / 2f);
-		return !PlayerView.AnyoneSees(midBody);
+		// Near the work is fine; right on top of a player is not.
+		return FarEnoughFromPlayers(new Vector2((x + 0.5f) * 16f, (feetY + 1) * 16f));
 	}
 
 	const float RopeSlideSpeed = 6f;
