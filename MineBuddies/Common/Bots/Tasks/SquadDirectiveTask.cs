@@ -65,9 +65,21 @@ public sealed class SquadDirectiveTask : BotTask
 			return 0f;
 		}
 		restocking = false;
+		// A buddy with no reachable frontier work (others hold the face, or the job is effectively
+		// done for it) steps back below the squad-follow cap so follow can take over — it regroups
+		// or climbs up to the player instead of standing idle on the job. It re-commits the moment
+		// work opens up again, and a brief gap between slices keeps it committed so it doesn't flicker.
+		if (FindTarget(out _, out _))
+			lastWorkedAt = Main.GameUpdateCount;
+		else if (Main.GameUpdateCount - lastWorkedAt > IdleYieldTicks)
+			return IdleScore;
 		Detail = Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.Squad.Working");
 		return Score;
 	}
+
+	const float IdleScore = 20f; // below FollowTask's SquadFollowCap, so an idle buddy follows
+	const uint IdleYieldTicks = 120;
+	uint lastWorkedAt;
 
 	bool OutOfBuildMaterial() => SquadDirectives.Kind switch
 	{
@@ -84,6 +96,7 @@ public sealed class SquadDirectiveTask : BotTask
 	{
 		base.Start();
 		hasClaim = false;
+		lastWorkedAt = Main.GameUpdateCount;
 	}
 
 	public override void Stop()
@@ -120,6 +133,7 @@ public sealed class SquadDirectiveTask : BotTask
 			DropClaim();
 			return;
 		}
+		lastWorkedAt = Main.GameUpdateCount;
 		var center = SquadDirectives.WorkCenter(target);
 		if (!CanReach(target, work))
 		{
