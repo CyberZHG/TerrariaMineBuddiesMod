@@ -65,20 +65,24 @@ public sealed class SquadDirectiveTask : BotTask
 			return 0f;
 		}
 		restocking = false;
-		// A buddy with no reachable frontier work (others hold the face, or the job is effectively
-		// done for it) steps back below the squad-follow cap so follow can take over — it regroups
-		// or climbs up to the player instead of standing idle on the job. It re-commits the moment
-		// work opens up again, and a brief gap between slices keeps it committed so it doesn't flicker.
-		if (FindTarget(out _, out _))
-			lastWorkedAt = Main.GameUpdateCount;
-		else if (Main.GameUpdateCount - lastWorkedAt > IdleYieldTicks)
-			return IdleScore;
+		// Yield the job (drop below the follow cap) when this buddy has made no headway on it for a
+		// while — it can't reach the frontier (stranded across open air, or on a rope) or there is
+		// nothing left for it to do — so it frees up to follow the player / get back to base upkeep
+		// instead of standing glued to a job it can't contribute to. It re-commits the instant the
+		// frontier is reachable again.
+		if (Main.GameUpdateCount - lastWorkedAt > IdleYieldTicks)
+		{
+			if (FindTarget(out var t, out var w) && CanReach(t, w))
+				lastWorkedAt = Main.GameUpdateCount;
+			else
+				return IdleScore;
+		}
 		Detail = Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.Squad.Working");
 		return Score;
 	}
 
-	const float IdleScore = 20f; // below FollowTask's SquadFollowCap, so an idle buddy follows
-	const uint IdleYieldTicks = 120;
+	const float IdleScore = 20f; // below FollowTask's SquadFollowCap, so a stuck/idle buddy follows
+	const uint IdleYieldTicks = 180; // ~3s of no headway before giving the job up
 	uint lastWorkedAt;
 
 	bool OutOfBuildMaterial() => SquadDirectives.Kind switch
@@ -133,7 +137,6 @@ public sealed class SquadDirectiveTask : BotTask
 			DropClaim();
 			return;
 		}
-		lastWorkedAt = Main.GameUpdateCount;
 		var center = SquadDirectives.WorkCenter(target);
 		if (!CanReach(target, work))
 		{
@@ -145,22 +148,33 @@ public sealed class SquadDirectiveTask : BotTask
 			// Stringing a rope downward: ride the rope straight down to the next cell fast (the same
 			// direct slide the hellevator uses), rather than inching via the motor's rope handling.
 			if (SquadDirectives.Kind == SquadKind.RopeRun && SquadDirectives.Dir == SquadDir.Down && SlideDownRope(center))
+			{
+				lastWorkedAt = Main.GameUpdateCount;
 				return;
+			}
 			// A long way off — most often just back from a restock run to the base — and nobody is
 			// watching: warp onto a hidden spot by the work rather than trudge all the way back,
 			// the same courtesy as the follow catch-up warp. Only ever unseen→unseen, so the player
 			// never sees a buddy blink out of view or pop in beside them.
 			float gapTiles = Vector2.Distance(Bot.Center, center) / 16f;
 			if (gapTiles > FarWarpTiles && TryWarpToWork(target))
+			{
+				lastWorkedAt = Main.GameUpdateCount;
 				return;
+			}
 			// Approach a plank from the walkway above it (so the buddy stands on the growing
 			// bridge and reaches down), not from the plank tile itself — which had it dropping
 			// below the platform and crawling along underneath.
 			var approach = work == SquadWork.Platform ? center - new Vector2(0f, 16f) : center;
 			Bot.Motor.MoveTo(approach, ReachRadius);
+			// Count walking toward a reachable face as headway; only being genuinely stuck (no route
+			// across the gap) lets the job time out so the buddy frees up.
+			if (!Bot.Motor.IsStuck)
+				lastWorkedAt = Main.GameUpdateCount;
 			return;
 		}
 		TakeClaim(target);
+		lastWorkedAt = Main.GameUpdateCount; // in reach and working the face — real headway
 		Bot.Motor.Stop();
 		Bot.Motor.Face(center);
 		Do(target, work);
