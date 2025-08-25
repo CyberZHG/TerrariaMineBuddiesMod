@@ -53,6 +53,7 @@ public static class StatBoosters
 	public static void ConsumeUsable(Bot bot)
 	{
 		var avatar = bot.Avatar;
+		int lifeBefore = avatar.statLifeMax;
 		while (KeepsForSelf(bot, ItemID.LifeCrystal) && TryConsume(bot, ItemID.LifeCrystal))
 		{
 			avatar.UseHealthMaxIncreasingItem(LifeCrystalBonus);
@@ -65,13 +66,24 @@ public static class StatBoosters
 			avatar.ConsumedLifeFruit++;
 			Announce(bot, CombatText.HealLife, LifeFruitBonus);
 		}
+		if (avatar.statLifeMax != lifeBefore)
+			Tell(bot, "Life", lifeBefore, avatar.statLifeMax);
+		int manaBefore = avatar.statManaMax;
 		while (KeepsForSelf(bot, ItemID.ManaCrystal) && TryConsume(bot, ItemID.ManaCrystal))
 		{
 			avatar.UseManaMaxIncreasingItem(ManaCrystalBonus);
 			avatar.ConsumedManaCrystals++;
 			Announce(bot, CombatText.HealMana, ManaCrystalBonus);
 		}
+		if (avatar.statManaMax != manaBefore)
+			Tell(bot, "Mana", manaBefore, avatar.statManaMax);
 	}
+
+	// A chat line showing the permanent max going up (old -> new), so a boost is visible even for
+	// an off-screen buddy. One line covers however many crystals it used this upkeep, and the
+	// key coalesces a whole squad boosting at once into a single line.
+	static void Tell(Bot bot, string key, int from, int to) =>
+		BuddyChat.Say($"Boost.{key}", Terraria.Localization.Language.GetTextValue($"Mods.MineBuddies.Boost.{key}", bot.Name, from, to), 120, 230, 160);
 
 	static bool TryConsume(Bot bot, int itemType)
 	{

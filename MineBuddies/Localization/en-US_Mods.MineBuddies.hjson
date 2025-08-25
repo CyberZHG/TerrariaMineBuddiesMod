@@ -1,5 +1,16 @@
 Factions.Name0: Buddies
 
+Recall: {
+	BagFull: "{0}'s bag is full — mirroring home to stow it."
+	Regroup: "{0} mirrored back to your spawn to regroup."
+	FollowMirror: "{0} mirrored back to your spawn to follow you."
+}
+
+Boost: {
+	Life: "{0} raised max life {1} → {2}."
+	Mana: "{0} raised max mana {1} → {2}."
+}
+
 UI: {
 	BuddiesHolding: Your buddies are holding position — switch it off with the Commander's Baton (or the orders strip) to have them follow.
 	BotDied: "{0} was defeated."
