@@ -25,6 +25,7 @@ public sealed class RecallHomeTask : BotTask
 	const float SpawnRadiusTiles = 60f;
 
 	bool recalled;
+	string reason;
 
 	public override float Evaluate()
 	{
@@ -35,14 +36,23 @@ public sealed class RecallHomeTask : BotTask
 		if (Vector2.Distance(Bot.Center, Systems.BotWorldSystem.RespawnFeet(Bot)) < SpawnRadiusTiles * 16f)
 			return 0f;
 		if (OwnerDeadAndSafe())
+		{
+			reason = "Regroup";
 			return RegroupScore;
+		}
 		if (OwnerMirroredToSpawn())
+		{
+			reason = "FollowMirror";
 			return RegroupScore;
+		}
 		// Offloading a full bag is a convenience, not an escape: never do it while hurt
 		// (the buddy stays and heals/fights with the player) or where the player can watch
 		// the teleport — keep the mirror off-screen like the catch-up warp.
 		if (Inventory.IsNearlyFull(Avatar) && HealthFraction >= Traits.FleeHealthFraction && !World.PlayerView.AnyoneSees(Bot.Center))
+		{
+			reason = "BagFull";
 			return FullScore;
+		}
 		return 0f;
 	}
 
@@ -59,7 +69,9 @@ public sealed class RecallHomeTask : BotTask
 		var owner = Owner();
 		if (owner == null)
 			return false;
-		var spawn = new Vector2(Main.spawnTileX * 16f, Main.spawnTileY * 16f);
+		// Measure against the player's OWN spawn (their bed, else the world spawn) — the same point
+		// RespawnFeet sends the buddy to — so mirroring to a bed, not just the world spawn, is noticed.
+		var spawn = Systems.BotWorldSystem.RespawnFeet(Bot);
 		return Vector2.Distance(owner.Center, spawn) < SpawnRadiusTiles * 16f
 			&& Vector2.Distance(Bot.Center, owner.Center) > FarFromPlayerTiles * 16f;
 	}
@@ -82,7 +94,7 @@ public sealed class RecallHomeTask : BotTask
 			return;
 		}
 		if (!recalled)
-			recalled = TryRecallHome();
+			recalled = TryRecallHome(reason);
 		IsFinished = recalled;
 	}
 

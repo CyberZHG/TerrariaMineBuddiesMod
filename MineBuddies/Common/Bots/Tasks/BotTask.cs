@@ -68,7 +68,7 @@ public abstract class BotTask
 
 	const int PointlessRecallTiles = 8;
 
-	protected bool TryRecallHome()
+	protected bool TryRecallHome(string reason = null)
 	{
 		var recall = Inventory.Items(Avatar).FirstOrDefault(item => RecallItems.Contains(item.type));
 		var body = Bot.Npc;
@@ -86,8 +86,12 @@ public abstract class BotTask
 		if (Bot.Grapple.IsAttached)
 			Bot.Grapple.Release(body, jump: false);
 		Bot.Motor.Stop();
-		BotDiagnostics.Log(Bot, $"used {name} to return home");
+		BotDiagnostics.Log(Bot, $"used {name} to return home ({reason ?? "misc"})");
 		Spectating.SpectatorSystem.AnnounceJump(Bot, "RecalledHome", Bot.Name, name);
+		// Tell the player why a buddy just recalled, so a teleport home is never a mystery — but
+		// coalesce a whole squad recalling together into one line.
+		if (reason != null)
+			BuddyChat.Say($"Recall.{reason}", Terraria.Localization.Language.GetTextValue($"Mods.MineBuddies.Recall.{reason}", Bot.Name), 160, 200, 255);
 		return true;
 	}
 
