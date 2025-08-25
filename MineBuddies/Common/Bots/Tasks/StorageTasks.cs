@@ -137,6 +137,10 @@ public sealed class StoreTask : ChestVisitTask
 			// important) shelves first and leave the bottom ones alone, so the heavily used
 			// low rows — ore on the very bottom — stay clean and keep room for their own kind.
 			var ordered = reachable
+				// Never spill another kind onto the ore shelf (the heavily used bottom row the player
+				// watches) — ores still go there, everything else spills elsewhere or waits.
+				.Where(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category
+					|| BaseStorage.CategoryOfChest(Bot.Faction, candidate) != BuddyShelfCategory.Ores)
 				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0 : 1)
 				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1)
 				.ThenBy(candidate => candidate.y);
@@ -226,7 +230,7 @@ public sealed class TidyStorageTask : BotTask
 			Detail = TidyingDetail;
 			return AtBasePriority;
 		}
-		if (Inventory.UsedSlots(Avatar) > Inventory.MainSlotCount - RoomNeededSlots || !BaseStorage.HasMisplaced(Bot.Faction))
+		if (Inventory.UsedSlots(Avatar) > Inventory.MainSlotCount - RoomNeededSlots || !BaseStorage.HasFixableMisplaced(Bot.Faction))
 			return 0f;
 		Detail = TidyingDetail;
 		// When a buddy is at the base it tidies the shelves ahead of routine storing/mining so
@@ -247,7 +251,7 @@ public sealed class TidyStorageTask : BotTask
 	// Walk to a chest holding misfiled items and pull a batch of them into our hands.
 	void Lift()
 	{
-		var source = BaseStorage.ChestWithMisplaced(Bot.Faction, Bot.Center);
+		var source = BaseStorage.ChestWithFixableMisplaced(Bot.Faction, Bot.Center);
 		if (source == null)
 		{
 			IsFinished = true;
@@ -259,8 +263,11 @@ public sealed class TidyStorageTask : BotTask
 			return;
 		timer = 0;
 		var shelf = BaseStorage.CategoryOfChest(Bot.Faction, source);
+		var room = BaseStorage.CategoriesWithRoom(Bot.Faction);
+		// Only lift misfiles that actually have a shelf with room to receive them, so a stack with
+		// nowhere to go is left put instead of being carried out and dumped straight back (the churn).
 		var types = source.item
-			.Where(item => item != null && !item.IsAir && BaseStorage.CategoryOf(item) != shelf)
+			.Where(item => item != null && !item.IsAir && BaseStorage.CategoryOf(item) != shelf && BaseStorage.CanRehome(room, item))
 			.Select(item => item.type)
 			.Distinct()
 			.Take(MaxTypesPerVisit)

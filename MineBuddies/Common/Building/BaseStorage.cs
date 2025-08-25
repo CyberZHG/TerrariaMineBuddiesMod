@@ -121,6 +121,33 @@ public static class BaseStorage
 		CategoryOfChest(faction, chest) is var shelf && shelf != BuddyShelfCategory.Misc
 		&& chest.item.Any(item => item != null && !item.IsAir && CategoryOf(item) != shelf);
 
+	// The shelf categories that currently have at least one empty slot.
+	public static HashSet<BuddyShelfCategory> CategoriesWithRoom(Faction faction)
+	{
+		var set = new HashSet<BuddyShelfCategory>();
+		foreach (var chest in Chests(faction))
+			if (chest.item.Any(item => item == null || item.IsAir))
+				set.Add(CategoryOfChest(faction, chest));
+		return set;
+	}
+
+	// A misfile is only worth lifting when its proper shelf (or the Misc overflow) has room — else
+	// re-filing it just bounces it straight back, which had buddies churning the same stacks forever.
+	public static bool CanRehome(HashSet<BuddyShelfCategory> room, Item item) =>
+		room.Contains(CategoryOf(item)) || room.Contains(BuddyShelfCategory.Misc);
+
+	public static bool HasFixableMisplaced(Faction faction) => ChestWithFixableMisplaced(faction, Vector2.Zero) != null;
+
+	public static Chest ChestWithFixableMisplaced(Faction faction, Vector2 near)
+	{
+		var room = CategoriesWithRoom(faction);
+		return Chests(faction)
+			.Where(chest => CategoryOfChest(faction, chest) is var shelf && shelf != BuddyShelfCategory.Misc
+				&& chest.item.Any(item => item != null && !item.IsAir && CategoryOf(item) != shelf && CanRehome(room, item)))
+			.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
+			.FirstOrDefault();
+	}
+
 	public static Point TileOf(Chest chest) => new(chest.x, chest.y);
 
 	public static Item Deposit(Chest chest, Item incoming)
