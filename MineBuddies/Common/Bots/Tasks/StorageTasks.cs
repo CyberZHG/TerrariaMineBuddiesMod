@@ -65,6 +65,7 @@ public sealed class StoreTask : ChestVisitTask
 	const int MinimumStoreBatch = 8;
 	const int CrampedSlots = 3;
 	const float NearBase = 16f * 12f;
+	const float NearBaseStore = 16f * 35f; // within this of base, offload surplus even mid-mining
 	const float SurplusTreasurePriority = 45f;
 	const float StoreAfterDeathPriority = 82f;
 	const float HomeTidyPriority = 42f;
@@ -93,6 +94,11 @@ public sealed class StoreTask : ChestVisitTask
 		// whatever surplus they carry to the shelves even if the bag is far from full,
 		// rather than hoarding it until it fills up.
 		if (hasItemsToStore && FollowedPlayerAtHome())
+			return Math.Max(score, HomeTidyPriority);
+		// Near the storage base, drop off surplus right away — keep only the working kit
+		// (best tools/weapons, the never-drop items, and the rope/platform/torch reserve) and
+		// shelve the rest — rather than hauling a near-full bag around because mining isn't done.
+		if (hasItemsToStore && Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) < NearBaseStore)
 			return Math.Max(score, HomeTidyPriority);
 		if (used < OpportunisticSlots || !hasItemsToStore || Bot.CommittedToMining && used < Inventory.MainSlotCount - 1)
 			return score;
