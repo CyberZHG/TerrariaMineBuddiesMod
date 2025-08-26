@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using MineBuddies.Common.Building;
 using MineBuddies.Common.Planning;
 using Terraria;
@@ -42,6 +43,11 @@ public static class Kit
 		var fixtures = Inventory.Items(avatar).Where(IsFixture).GroupBy(FixtureKind).Select(group => group.MaxBy(item => item.stack)).ToHashSet();
 		bool roomy = Inventory.UsedSlots(avatar) <= Inventory.MainSlots - HobbyFreeSlots;
 		bool summoner = BossGoal.IsSummoner(bot);
+		// At the base, re-withdrawing is free, so a buddy keeps only its working kit and shelves
+		// everything else: the "don't re-store what I just withdrew" grace (a 5-minute hold that
+		// otherwise leaves a buddy standing by the shelves with a bag full of stuff it already took
+		// out) is dropped here, so it travels lean instead of hoarding leftovers at home.
+		bool atBase = NearBase(bot);
 		var toStore = new List<Item>();
 		foreach (var item in Inventory.Items(avatar).ToList())
 		{
@@ -53,7 +59,7 @@ public static class Kit
 				|| (StatBoosters.IsBooster(item.type) && StatBoosters.KeepsForSelf(bot, item.type))
 				|| (ammoType > 0 && item.ammo == ammoType && WithinAmmoReserve(item, ref ammoKept))
 				|| plannedTypes.Contains(item.type)
-				|| bot.RecentlyWithdrew(item.type)
+				|| !atBase && bot.RecentlyWithdrew(item.type)
 				|| bridgeKit && BridgeKitGoal.IsKitItem(item)
 				|| item.type == ItemID.TeleportationPotion
 				|| item.type == ItemID.TempleKey
@@ -73,6 +79,18 @@ public static class Kit
 
 	const int HotbarSlots = 10;
 	const int HobbyFreeSlots = 12;
+
+	const float NearBaseRange = 16f * 35f;
+
+	static bool NearBase(Bot bot)
+	{
+		if (Vector2.Distance(bot.Center, bot.Faction.BaseCenter) < NearBaseRange)
+			return true;
+		foreach (var chest in BaseStorage.Chests(bot.Faction))
+			if (Vector2.Distance(bot.Center, BaseStorage.TileOf(chest).ToWorldCoordinates()) < NearBaseRange)
+				return true;
+		return false;
+	}
 
 	static bool IsFixture(Item item) => Tasks.CraftTask.IsPortableStation(item) || Outpost.IsBed(item) || Outpost.IsDoor(item) || Outpost.IsHouseWall(item);
 
