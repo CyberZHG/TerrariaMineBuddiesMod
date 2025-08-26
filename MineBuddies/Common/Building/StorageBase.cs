@@ -388,7 +388,11 @@ public static class StorageBase
 
 	// When every chest is full and there is nothing left to stack, lift the roof
 	// and add another block of shelves (strip the roof, raise 5 rows, then re-cap).
-	public static bool NeedsExpansion() => IsComplete() && BaseStorage.FreeSlots(BotWorldSystem.Group) == 0;
+	// Grow the shelves before they are packed solid (not only at zero free slots), so there is
+	// always somewhere for buddies to offload — a base jammed completely full left buddies hauling
+	// surplus around with nowhere to put it.
+	const int ExpandBelowFreeSlots = 12;
+	public static bool NeedsExpansion() => IsComplete() && BaseStorage.FreeSlots(BotWorldSystem.Group) < ExpandBelowFreeSlots;
 
 	public static void Expand() => Shelves += ExpansionShelves;
 

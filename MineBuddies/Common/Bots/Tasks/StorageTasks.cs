@@ -98,7 +98,9 @@ public sealed class StoreTask : ChestVisitTask
 		// Near the storage base, drop off surplus right away — keep only the working kit
 		// (best tools/weapons, the never-drop items, and the rope/platform/torch reserve) and
 		// shelve the rest — rather than hauling a near-full bag around because mining isn't done.
-		if (hasItemsToStore && Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) < NearBaseStore)
+		// Measured against the base centre AND the nearest actual shelf, so a storage room offset
+		// from the base centre still counts as "near the base".
+		if (hasItemsToStore && NearStorage())
 			return Math.Max(score, HomeTidyPriority);
 		if (used < OpportunisticSlots || !hasItemsToStore || Bot.CommittedToMining && used < Inventory.MainSlotCount - 1)
 			return score;
@@ -111,6 +113,16 @@ public sealed class StoreTask : ChestVisitTask
 		Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers
 		&& Main.player[Bot.FollowPlayer] is { active: true } owner
 		&& StorageBase.WithinHomeZone(owner.Center);
+
+	bool NearStorage()
+	{
+		if (Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) < NearBaseStore)
+			return true;
+		foreach (var chest in BaseStorage.Chests(Bot.Faction))
+			if (Vector2.Distance(Bot.Center, BaseStorage.TileOf(chest).ToWorldCoordinates()) < NearBaseStore)
+				return true;
+		return false;
+	}
 
 	protected override Chest PickChest()
 	{
