@@ -175,4 +175,6 @@ Squad: {
 		Cancelled: Squad job cancelled.
 		Done: Squad job finished.
 	}
+
+	Warped: Buddies teleported in to reach the squad job.
 }
