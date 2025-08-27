@@ -90,22 +90,18 @@ public sealed class StoreTask : ChestVisitTask
 		bool hasItemsToStore = Kit.ItemsToStore(Bot).Any();
 		if (atBase && Bot.StoreAfterDeath && !Bot.UpgradeAfterDeath && hasItemsToStore)
 			return StoreAfterDeathPriority;
-		// When the player is home (spawn or base), buddies use the downtime to tidy: take
-		// whatever surplus they carry to the shelves even if the bag is far from full,
-		// rather than hoarding it until it fills up.
-		if (hasItemsToStore && FollowedPlayerAtHome())
-			return Math.Max(score, HomeTidyPriority);
-		// Near the storage base, drop off surplus right away — keep only the working kit
-		// (best tools/weapons, the never-drop items, and the rope/platform/torch reserve) and
-		// shelve the rest — rather than hauling a near-full bag around because mining isn't done.
-		// Measured against the base centre AND the nearest actual shelf, so a storage room offset
-		// from the base centre still counts as "near the base".
-		if (hasItemsToStore && NearStorage())
+		// A (nearly) full bag stores urgently — ahead of withdrawing/other work, and wherever it is.
+		// This must come before the lower "tidy near base" priority below, or a full bag at base
+		// capped at the tidy score and lost to WithdrawTask, leaving the buddy spinning on a
+		// withdrawal it had no room to receive. (A full bag can't take in anything anyway.)
+		if (hasItemsToStore && used >= FullishSlots && (used >= Inventory.MainSlotCount - CrampedSlots || Kit.ItemsToStore(Bot).Count() >= MinimumStoreBatch))
+			return Math.Max(score, 60f + (used - FullishSlots) * 3f);
+		// When the player is home, or the buddy is near the base, offload surplus even if the bag is
+		// far from full — keep only the working kit and shelve the rest, rather than hauling it.
+		if (hasItemsToStore && (FollowedPlayerAtHome() || NearStorage()))
 			return Math.Max(score, HomeTidyPriority);
 		if (used < OpportunisticSlots || !hasItemsToStore || Bot.CommittedToMining && used < Inventory.MainSlotCount - 1)
 			return score;
-		if (used >= FullishSlots && (used >= Inventory.MainSlotCount - CrampedSlots || Kit.ItemsToStore(Bot).Count() >= MinimumStoreBatch))
-			return Math.Max(score, 60f + (used - FullishSlots) * 3f);
 		return Math.Max(score, atBase ? 40f : 0f);
 	}
 
@@ -194,6 +190,10 @@ public sealed class WithdrawTask : ChestVisitTask
 		if (Bot.Brain.Plan is not WithdrawStep withdraw)
 			return 0f;
 		step = withdraw;
+		// Never spin on a withdrawal the bag has no room to receive — yield so the store task frees
+		// space first (a full buddy stuck on Withdraw was the "bag full, never empties" bug).
+		if (!Inventory.HasRoomForType(Avatar, withdraw.ItemType))
+			return 0f;
 		Detail = $"{Lang.GetItemNameValue(withdraw.ItemType)} x{withdraw.Amount}";
 		return 65f;
 	}
