@@ -41,7 +41,26 @@ public sealed class DebugWatch : ModSystem
 			Reseed();
 		if (tick % ProgressInterval == 0)
 			ReportStorage();
+		if (tick == 60 || tick == 1800)
+			InspectStorageAndBags();
 		tick++;
+	}
+
+	// One-shot snapshot of the shelves (category vs what's actually on them) and each buddy's bag,
+	// to diagnose misfiled top shelves and buddies hoarding a full bag at base.
+	void InspectStorageAndBags()
+	{
+		var faction = BotWorldSystem.Group;
+		foreach (var chest in BaseStorage.Chests(faction).OrderBy(c => c.y).ThenBy(c => c.x))
+		{
+			var shelf = BaseStorage.CategoryOfChest(faction, chest);
+			int filled = chest.item.Count(i => i != null && !i.IsAir);
+			var wrong = chest.item.Where(i => i != null && !i.IsAir && BaseStorage.CategoryOf(i) != shelf)
+				.Select(i => $"{i.Name}->{BaseStorage.CategoryOf(i)}").Distinct().ToList();
+			BotDiagnostics.LogWorld($"SHELF ({chest.x},{chest.y}) {shelf} {filled}/40 misfiled=[{string.Join(", ", wrong)}]");
+		}
+		foreach (var bot in BotWorldSystem.Bots)
+			BotDiagnostics.LogWorld($"BAG {bot.Name} used={Inventory.UsedSlots(bot.Avatar)}/{Inventory.MainSlotCount} toStore={Kit.ItemsToStore(bot).Count} nearBase={Vector2.Distance(bot.Center, bot.Faction.BaseCenter) / 16f:0}t task={bot.Brain.Current?.NameKey ?? "none"} hasRoom={BaseStorage.HasRoom(bot.Faction)}");
 	}
 
 	void CheckKnownDoors()
