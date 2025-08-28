@@ -36,9 +36,15 @@ public static class GearWatch
 		var now = new (int type, int power)[All.Length];
 		foreach (var slot in All)
 		{
-			now[(int)slot] = Current(bot, slot);
-			if (seeded && now[(int)slot].power > prev[(int)slot].power && now[(int)slot].type != prev[(int)slot].type)
-				Announce(bot, slot, prev[(int)slot].type, now[(int)slot].type);
+			var cur = Current(bot, slot);
+			// The remembered power is a high-water mark. Announce only when the current piece beats
+			// it — a genuine upgrade — not a mana/ammo-driven flap back up to a weapon the buddy
+			// already owns (e.g. a magic buddy swapping to its stronger staff every time mana
+			// regenerates), which kept re-announcing the same "upgrade".
+			int best = seeded ? prev[(int)slot].power : cur.power;
+			if (seeded && cur.power > best && cur.type != prev[(int)slot].type)
+				Announce(bot, slot, prev[(int)slot].type, cur.type);
+			now[(int)slot] = (cur.type, System.Math.Max(best, cur.power));
 		}
 		remembered[bot.Id] = now;
 	}
