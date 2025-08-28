@@ -48,7 +48,8 @@ public sealed class RecallHomeTask : BotTask
 		// Offloading a full bag is a convenience, not an escape: never do it while hurt
 		// (the buddy stays and heals/fights with the player) or where the player can watch
 		// the teleport — keep the mirror off-screen like the catch-up warp.
-		if (Inventory.IsNearlyFull(Avatar) && HealthFraction >= Traits.FleeHealthFraction && !World.PlayerView.AnyoneSees(Bot.Center))
+		if (Inventory.IsNearlyFull(Avatar) && HealthFraction >= Traits.FleeHealthFraction && !World.PlayerView.AnyoneSees(Bot.Center)
+			&& !Systems.SquadDirectives.Active)
 		{
 			reason = "BagFull";
 			return FullScore;

@@ -150,6 +150,11 @@ public abstract class BotTask
 
 	bool RecallBeatsLongTrip(Vector2 target)
 	{
+		// Never recall home mid-squad-job: a commanded buddy heading for the work must keep going to
+		// reach it (it warps in once the frontier is off-screen), not teleport back to base — that
+		// is what sent buddies "home" right after a dig-down command instead of joining the dig.
+		if (Systems.SquadDirectives.Active)
+			return false;
 		if (Bot.CenterTile.Y < Main.worldSurface + UndergroundTiles || !CarriesRecall(Avatar) || Main.GameUpdateCount - Bot.LastRecallAt < RecallCooldownTicks)
 			return false;
 		if (Bot.LastRecallTarget is Vector2 earlier && Vector2.Distance(earlier, target) < SameTripReach && Main.GameUpdateCount - Bot.LastRecallAt < SameTripTicks)
