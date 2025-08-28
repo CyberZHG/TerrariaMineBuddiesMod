@@ -178,10 +178,12 @@ public sealed class SquadDirectives : ModSystem
 	// rope has its neighbour to attach to (a platform can't be laid in mid-air).
 	public static int Window => Kind switch
 	{
-		SquadKind.DigToEdge => 4,
 		// A rope run looks ahead so buddies clear the channel (and spread out) while one strings
 		// the rope; native placement keeps the rope itself in order (an unanchored tile just fails).
 		SquadKind.RopeRun => 6,
+		// Dig/platform runs look ahead by nothing: buddies stay on the current slice so spare hands
+		// gang up on a stubborn block there (via the unclaimed→any claim fallback) instead of
+		// skipping ahead and leaving the frontier stuck on one slow tile.
 		_ => 0
 	};
 
