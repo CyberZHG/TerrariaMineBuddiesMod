@@ -310,10 +310,8 @@ public sealed class SquadDirectiveTask : BotTask
 		if (Bot.Grapple.IsAttached)
 			Bot.Grapple.Release(body, jump: false); // don't leave a hook stretched to where we were
 		lastWarpAt = Main.GameUpdateCount;
+		// Silent on purpose: warping in near the work is meant to be imperceptible, so no message.
 		BotDiagnostics.Log(Bot, $"warped to {Bot.CenterTile} to rejoin the squad job");
-		// Let the player know buddies teleported to reach the commanded job (coalesced, so a whole
-		// squad warping in on one command is a single line).
-		BuddyChat.Say("Squad.Warp", Terraria.Localization.Language.GetTextValue("Mods.MineBuddies.Squad.Warped"), 160, 200, 255);
 		return true;
 	}
 

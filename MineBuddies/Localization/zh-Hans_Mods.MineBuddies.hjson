@@ -1,6 +1,7 @@
 Factions.Name0: 伙伴
 
 Recall: {
+	Home: "{0} 用魔镜回到了基地。"
 	BagFull: "{0} 的背包满了,用魔镜回基地整理。"
 	Regroup: "{0} 用魔镜回到你的复活点集合。"
 	FollowMirror: "{0} 用魔镜跟你回到复活点。"
@@ -175,6 +176,4 @@ Squad: {
 		Cancelled: 伙伴们任务已取消。
 		Done: 伙伴们任务完成。
 	}
-
-	Warped: 伙伴们传送过来参与小队工作。
 }

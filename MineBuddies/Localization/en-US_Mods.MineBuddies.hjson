@@ -1,6 +1,7 @@
 Factions.Name0: Buddies
 
 Recall: {
+	Home: "{0} used a mirror to return to base."
 	BagFull: "{0}'s bag is full — mirroring home to stow it."
 	Regroup: "{0} mirrored back to your spawn to regroup."
 	FollowMirror: "{0} mirrored back to your spawn to follow you."
@@ -175,6 +176,4 @@ Squad: {
 		Cancelled: Squad job cancelled.
 		Done: Squad job finished.
 	}
-
-	Warped: Buddies teleported in to reach the squad job.
 }

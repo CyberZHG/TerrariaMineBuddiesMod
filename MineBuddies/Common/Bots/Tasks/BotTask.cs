@@ -68,7 +68,7 @@ public abstract class BotTask
 
 	const int PointlessRecallTiles = 8;
 
-	protected bool TryRecallHome(string reason = null)
+	protected bool TryRecallHome(string reason = "Home")
 	{
 		var recall = Inventory.Items(Avatar).FirstOrDefault(item => RecallItems.Contains(item.type));
 		var body = Bot.Npc;
