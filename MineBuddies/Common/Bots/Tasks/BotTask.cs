@@ -162,6 +162,12 @@ public abstract class BotTask
 		float fromHere = Vector2.Distance(Bot.Center, target) / 16f;
 		if (fromHere < LongTripTiles)
 			return false;
+		// Only mirror home when the buddy genuinely can't path there (stuck, or the search found no
+		// route) — a long but walkable trip is walked, so buddies stop blinking back to base from the
+		// field for every errand. A truly stranded buddy (like one that can't climb back up) still
+		// recalls to get unstuck.
+		if (!Bot.Motor.HasNoRoute && !Bot.Motor.IsStuck)
+			return false;
 		fromHere = Walk(Bot.Center, target);
 		float fromHome = Walk(BotWorldSystem.RespawnFeet(Bot), target);
 		return fromHere - fromHome > RecallSavesTiles;
