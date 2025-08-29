@@ -41,14 +41,16 @@ public sealed class LootTask : BotTask
 		Detail = Lang.GetMapObjectName(Main.tile[Main.chest[chestIndex].x, Main.chest[chestIndex].y].TileType) ?? "";
 		if (wanted)
 			return WantedScore;
-		// A donation chest filling up gets cleared promptly, so the player can keep
-		// dropping into it rather than finding it jammed and unemptied.
-		if (IsNearlyFullDonationChest(Main.chest[chestIndex]))
-			return UrgentDonationScore;
+		// Keep the donation chest emptied: a non-empty one is cleared promptly (ahead of routine
+		// tidy/store chores, so the player's drop-offs don't just pile up), and urgently once it is
+		// nearly full so it never jams.
+		if (Building.StorageBase.IsDonationChest(Main.chest[chestIndex].x, Main.chest[chestIndex].y))
+			return IsNearlyFullDonationChest(Main.chest[chestIndex]) ? UrgentDonationScore : DonationScore;
 		return 30f + Traits.Exploring * 40f;
 	}
 
 	const float UrgentDonationScore = 85f;
+	const float DonationScore = 50f; // above routine tidy (48) / store (42), below withdraw/craft
 	const int DonationNearlyFullSlots = 30;
 
 	static bool IsNearlyFullDonationChest(Chest chest) =>
