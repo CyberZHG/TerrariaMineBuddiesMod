@@ -529,6 +529,7 @@ public sealed class SummonTask : BotTask
 				Bot.Motor.Face(ritualTarget);
 				ToolResult cut;
 				using (AvatarPresence.Enter())
+				using (World.ShrineGuard.AllowLarva())
 					cut = Bot.Hands.Cut(larvaTile);
 				if (cut is ToolResult.Unbreakable or ToolResult.NoTool)
 					return Abandon($"cannot break larva at {larvaTile}: {cut}");
