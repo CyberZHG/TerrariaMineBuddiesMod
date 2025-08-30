@@ -159,6 +159,13 @@ public abstract class BotTask
 		// is what sent buddies "home" right after a dig-down command instead of joining the dig.
 		if (Systems.SquadDirectives.Active)
 			return false;
+		// Stay out in the field with the player instead of constantly mirroring back to base for a
+		// chore (store/craft/withdraw) — a whole squad recalling home every minute while the player
+		// explores was a flood of mirror sounds and messages. Base chores wait until the player is
+		// home (buddies follow them in and do the chores there).
+		var owner = Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers ? Main.player[Bot.FollowPlayer] : null;
+		if (owner is { active: true } && !Building.StorageBase.WithinHomeZone(owner.Center))
+			return false;
 		if (Bot.CenterTile.Y < Main.worldSurface + UndergroundTiles || !CarriesRecall(Avatar) || Main.GameUpdateCount - Bot.LastRecallAt < RecallCooldownTicks)
 			return false;
 		if (Bot.LastRecallTarget is Vector2 earlier && Vector2.Distance(earlier, target) < SameTripReach && Main.GameUpdateCount - Bot.LastRecallAt < SameTripTicks)
