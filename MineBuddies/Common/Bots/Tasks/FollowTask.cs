@@ -225,12 +225,19 @@ public sealed class FollowTask : BotTask
 		var toward = body.Center - owner.Center;
 		if (toward.LengthSquared() < 1f)
 			toward = new Vector2(body.direction, 0f);
+		float currentGap = (body.Center - owner.Center).Length();
 		toward.Normalize();
 		float edge = ViewEdgeDistance(toward);
 		int bodyRows = (int)Math.Ceiling(body.height / 16f);
 		for (int candidate = 0; candidate < WarpCandidates; candidate++)
 		{
-			var target = owner.Center + toward * (edge + WarpMarginPx + candidate * WarpStepTiles * 16f);
+			float dist = edge + WarpMarginPx + candidate * WarpStepTiles * 16f;
+			// Never land the buddy farther from the player than it already is — the warp only ever
+			// closes the gap. If even the nearest hidden spot is past where the buddy stands, don't
+			// warp; let it walk in instead of blinking backwards.
+			if (dist >= currentGap)
+				break;
+			var target = owner.Center + toward * dist;
 			int x = (int)(target.X / 16f);
 			int aroundY = (int)(target.Y / 16f);
 			if (FindGroundColumn(x, aroundY, bodyRows) is not int feetY)

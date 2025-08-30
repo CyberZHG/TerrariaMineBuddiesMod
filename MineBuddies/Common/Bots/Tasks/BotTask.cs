@@ -77,7 +77,12 @@ public abstract class BotTask
 		string name = recall.Name;
 		if (recall.consumable)
 			Inventory.ConsumeOne(Avatar, recall);
-		SoundEngine.PlaySound(SoundID.Item6, body.Center);
+		// Catching up to the player (following their mirror, or regrouping after their death) is
+		// meant to be imperceptible — no mirror sound, no chat line. A trip back to base for a chore
+		// (bag full, or returning home) still plays the mirror and announces why it left.
+		bool silent = reason is "FollowMirror" or "Regroup";
+		if (!silent)
+			SoundEngine.PlaySound(SoundID.Item6, body.Center);
 		var home = BotWorldSystem.RespawnFeet(Bot);
 		Bot.LastRecallAt = Main.GameUpdateCount;
 		body.position = home - new Vector2(body.width / 2f, body.height);
@@ -88,9 +93,8 @@ public abstract class BotTask
 		Bot.Motor.Stop();
 		BotDiagnostics.Log(Bot, $"used {name} to return home ({reason ?? "misc"})");
 		Spectating.SpectatorSystem.AnnounceJump(Bot, "RecalledHome", Bot.Name, name);
-		// Tell the player why a buddy just recalled, so a teleport home is never a mystery — but
-		// coalesce a whole squad recalling together into one line.
-		if (reason != null)
+		// Tell the player why a buddy went back to base (a chore), but stay quiet for a catch-up.
+		if (reason != null && !silent)
 			BuddyChat.Say($"Recall.{reason}", Terraria.Localization.Language.GetTextValue($"Mods.MineBuddies.Recall.{reason}", Bot.Name), 160, 200, 255);
 		return true;
 	}
