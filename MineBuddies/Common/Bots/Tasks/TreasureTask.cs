@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using MineBuddies.Common.Systems;
 using MineBuddies.Common.World;
 using Microsoft.Xna.Framework;
@@ -33,12 +34,19 @@ public sealed class TreasureTask : BotTask
 	HashSet<int> WantedTreasure()
 	{
 		var wanted = new HashSet<int>();
-		if (StatBoosters.WantsLifeCrystals(Avatar))
+		// Collect a Life Crystal / Life Fruit whenever any buddy in the faction still wants the
+		// boost, not just this one: a buddy already at max life still breaks it and carries it home,
+		// where a mate that is not maxed withdraws and uses it. An unmaxed carrier uses it on the
+		// spot (ConsumeUsable runs every upkeep).
+		if (FactionWants(StatBoosters.WantsLifeCrystals))
 			wanted.Add(TileID.Heart);
-		if (StatBoosters.WantsLifeFruit(Avatar))
+		if (FactionWants(StatBoosters.WantsLifeFruit))
 			wanted.Add(TileID.LifeFruit);
 		return wanted;
 	}
+
+	bool FactionWants(System.Func<Player, bool> wants) =>
+		BotWorldSystem.Bots.Any(mate => mate.FactionId == Bot.FactionId && wants(mate.Avatar));
 
 	public override void Tick()
 	{
