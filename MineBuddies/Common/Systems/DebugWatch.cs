@@ -60,7 +60,13 @@ public sealed class DebugWatch : ModSystem
 			BotDiagnostics.LogWorld($"SHELF ({chest.x},{chest.y}) {shelf} {filled}/40 misfiled=[{string.Join(", ", wrong)}]");
 		}
 		foreach (var bot in BotWorldSystem.Bots)
-			BotDiagnostics.LogWorld($"BAG {bot.Name} used={Inventory.UsedSlots(bot.Avatar)}/{Inventory.MainSlotCount} toStore={Kit.ItemsToStore(bot).Count} nearBase={Vector2.Distance(bot.Center, bot.Faction.BaseCenter) / 16f:0}t task={bot.Brain.Current?.NameKey ?? "none"} hasRoom={BaseStorage.HasRoom(bot.Faction)}");
+		{
+			var store = Kit.ItemsToStore(bot);
+			var keptMats = Inventory.Items(bot.Avatar)
+				.Where(item => !item.IsAir && item.material && !store.Contains(item))
+				.Select(item => item.Name).Distinct().ToList();
+			BotDiagnostics.LogWorld($"BAG {bot.Name} used={Inventory.UsedSlots(bot.Avatar)}/{Inventory.MainSlotCount} toStore={store.Count} nearBase={Vector2.Distance(bot.Center, bot.Faction.BaseCenter) / 16f:0}t task={bot.Brain.Current?.NameKey ?? "none"} keptMats=[{string.Join(", ", keptMats)}]");
+		}
 	}
 
 	void CheckKnownDoors()
