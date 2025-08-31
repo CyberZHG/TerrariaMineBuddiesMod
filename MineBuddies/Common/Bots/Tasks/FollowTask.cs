@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using MineBuddies.Common.Building;
 using MineBuddies.Common.World;
 using Microsoft.Xna.Framework;
@@ -80,7 +81,24 @@ public sealed class FollowTask : BotTask
 
 	static bool IsBuildingItem(Item item) => item is { IsAir: false } && (item.createTile >= 0 || item.createWall > 0) && item.pick <= 0 && item.axe <= 0 && item.hammer <= 0;
 
-	float KeepDistance(Player owner) => Bot.FollowDistanceTiles + (IsBuildingItem(owner.HeldItem) ? BuildBackoffTiles : 0f);
+	float KeepDistance(Player owner) => EffectiveFollowDistance() + (IsBuildingItem(owner.HeldItem) ? BuildBackoffTiles : 0f);
+
+	static bool Participating(Bot b) => b.Npc is { active: true } && b.Avatar is { statLife: > 0 };
+
+	// A buddy trails at the slot matching its rank among the LIVING buddies that follow this player,
+	// not its own fixed distance — so when a nearer buddy dies, the ones behind each move up one
+	// slot and the player always has a buddy close by (the emptied slots are the farthest ones).
+	float EffectiveFollowDistance()
+	{
+		var peers = Systems.BotWorldSystem.Bots
+			.Where(b => b.FactionId == Bot.FactionId && b.FollowPlayer == Bot.FollowPlayer)
+			.OrderBy(b => b.FollowDistanceTiles).ThenBy(b => b.Id)
+			.ToList();
+		if (peers.Count <= 1)
+			return Bot.FollowDistanceTiles;
+		int rank = peers.Where(Participating).ToList().IndexOf(Bot);
+		return rank >= 0 && rank < peers.Count ? peers[rank].FollowDistanceTiles : Bot.FollowDistanceTiles;
+	}
 
 	public override float Evaluate()
 	{
