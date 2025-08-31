@@ -24,11 +24,52 @@ public sealed class TreasureTask : BotTask
 		var wanted = WantedTreasure();
 		if (wanted.Count == 0)
 			return 0f;
-		target = BotWorldSystem.KnowledgeOf(Bot.Faction).NearestKnown(Bot.CenterTile, wanted, unreachable, SearchRadius);
+		// Prefer a known one across the map; but also scan the buddy's immediate surroundings so a
+		// buddy standing right next to a crystal breaks it even before the periodic world-scan has
+		// catalogued it (which was why one next to a crystal would just ignore it).
+		target = BotWorldSystem.KnowledgeOf(Bot.Faction).NearestKnown(Bot.CenterTile, wanted, unreachable, SearchRadius)
+			?? DirectNearby(wanted);
 		if (target is not Point tile)
 			return 0f;
 		Detail = Lang.GetMapObjectName(Main.tile[tile.X, tile.Y].TileType) ?? "";
 		return 70f;
+	}
+
+	const int DirectScanRadius = 24;
+	uint lastDirectScan;
+	Point? directCache;
+
+	Point? DirectNearby(HashSet<int> wanted)
+	{
+		// Throttled: the sweep is only worth running every so often (crystals are rare and the buddy
+		// hasn't moved far between reconsiders).
+		if (Main.GameUpdateCount - lastDirectScan < 45)
+			return directCache;
+		lastDirectScan = Main.GameUpdateCount;
+		directCache = Scan(wanted);
+		return directCache;
+	}
+
+	Point? Scan(HashSet<int> wanted)
+	{
+		var c = Bot.CenterTile;
+		Point? best = null;
+		int bestDist = int.MaxValue;
+		for (int dy = -DirectScanRadius; dy <= DirectScanRadius; dy++)
+			for (int dx = -DirectScanRadius; dx <= DirectScanRadius; dx++)
+			{
+				int x = c.X + dx, y = c.Y + dy;
+				if (!WorldGen.InWorld(x, y, 2) || unreachable.Contains(new Point(x, y)))
+					continue;
+				var t = Main.tile[x, y];
+				int d = dx * dx + dy * dy;
+				if (t.HasTile && wanted.Contains(t.TileType) && d < bestDist)
+				{
+					bestDist = d;
+					best = new Point(x, y);
+				}
+			}
+		return best;
 	}
 
 	HashSet<int> WantedTreasure()
