@@ -22,9 +22,28 @@ public static class GearWatch
 	// bot has not been reviewed yet, so its first review seeds the baseline silently.
 	static readonly Dictionary<int, (int type, int power)[]> remembered = new();
 
-	public static void Forget(int botId) => remembered.Remove(botId);
+	// Gear types already announced for a slot, so a given weapon/piece is announced at most once —
+	// no flap back to a weapon the buddy already owns can ever re-announce it.
+	static readonly Dictionary<int, HashSet<long>> announcedTypes = new();
 
-	public static void Reset() => remembered.Clear();
+	static bool FirstAnnounce(int botId, Slot slot, int type)
+	{
+		if (!announcedTypes.TryGetValue(botId, out var set))
+			announcedTypes[botId] = set = new HashSet<long>();
+		return set.Add(((long)slot << 32) | (uint)type);
+	}
+
+	public static void Forget(int botId)
+	{
+		remembered.Remove(botId);
+		announcedTypes.Remove(botId);
+	}
+
+	public static void Reset()
+	{
+		remembered.Clear();
+		announcedTypes.Clear();
+	}
 
 	public static void Review(Bot bot)
 	{
@@ -42,7 +61,7 @@ public static class GearWatch
 			// already owns (e.g. a magic buddy swapping to its stronger staff every time mana
 			// regenerates), which kept re-announcing the same "upgrade".
 			int best = seeded ? prev[(int)slot].power : cur.power;
-			if (seeded && cur.power > best && cur.type != prev[(int)slot].type)
+			if (seeded && cur.power > best && cur.type != prev[(int)slot].type && FirstAnnounce(bot.Id, slot, cur.type))
 				Announce(bot, slot, prev[(int)slot].type, cur.type);
 			now[(int)slot] = (cur.type, System.Math.Max(best, cur.power));
 		}
