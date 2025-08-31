@@ -54,23 +54,28 @@ public static class Kit
 			bool keep = essentials.Contains(item)
 				|| item.IsACoin
 				|| (item.potion && item.healLife > 0)
-				|| Junk.IsBossSummon(item) && (summoner || item.questItem)
-				|| summoner && BossPrep.IsSummonMaterial(bot, item.type)
 				|| (StatBoosters.IsBooster(item.type) && StatBoosters.KeepsForSelf(bot, item.type))
 				|| (ammoType > 0 && item.ammo == ammoType && WithinAmmoReserve(item, ref ammoKept))
-				|| plannedTypes.Contains(item.type)
-				|| !atBase && bot.RecentlyWithdrew(item.type)
-				|| bridgeKit && BridgeKitGoal.IsKitItem(item)
+				|| plannedTypes.Contains(item.type) // the ACTIVE craft's chain materials — keep so there's no store/withdraw churn
 				|| item.type == ItemID.TeleportationPotion
 				|| item.type == ItemID.TempleKey
 				|| Tasks.BotTask.IsRecall(item)
-				|| Explosives.IsExplosive(item)
-				|| item.type == ItemID.Acorn
-				|| fixtures.Contains(item)
-				|| Tasks.DecorateTask.IsWantedDecor(bot, item)
-				|| roomy && Tasks.NaturalistTask.StudiesCritters(bot) && item.makeNPC > 0
-				|| roomy && (Tasks.CollectorTask.CollectsArmor(bot) && (item.type == ItemID.Mannequin || !item.vanity && (item.headSlot >= 0 || item.bodySlot >= 0 || item.legSlot >= 0)))
-				|| WithinReserve(item, keptByReserve);
+				|| bridgeKit && BridgeKitGoal.IsKitItem(item) // an active bridge-kit gather
+				|| WithinReserve(item, keptByReserve) // rope / platform / torch reserve
+				// Everything below is kept only out in the FIELD; at the base it is all shelved so the
+				// buddy travels lean (just the kit + whatever the active craft needs), and it is
+				// re-fetched from the shelves when actually needed. This is what left bombs, doors,
+				// summon materials and hobby loot sitting in bags next to the storage.
+				|| !atBase && (
+					Junk.IsBossSummon(item) && (summoner || item.questItem)
+					|| summoner && BossPrep.IsSummonMaterial(bot, item.type)
+					|| bot.RecentlyWithdrew(item.type)
+					|| Explosives.IsExplosive(item)
+					|| item.type == ItemID.Acorn
+					|| fixtures.Contains(item)
+					|| Tasks.DecorateTask.IsWantedDecor(bot, item)
+					|| roomy && Tasks.NaturalistTask.StudiesCritters(bot) && item.makeNPC > 0
+					|| roomy && Tasks.CollectorTask.CollectsArmor(bot) && (item.type == ItemID.Mannequin || !item.vanity && (item.headSlot >= 0 || item.bodySlot >= 0 || item.legSlot >= 0)));
 			if (!keep || IsSurplusTreasure(bot, item))
 				toStore.Add(item);
 		}
