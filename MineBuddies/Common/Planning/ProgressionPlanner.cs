@@ -399,6 +399,11 @@ public static class ProgressionPlanner
 
 	static PlanStep PlanGoal(Bot bot, ProgressionGoal goal)
 	{
+		// Reset the chain each time a goal is resolved so ChainItems ends up holding only the chain
+		// of the goal that is actually chosen, not every goal the planner tried and found blocked.
+		// A buddy then keeps the materials for the craft it can do now and shelves the rest — a
+		// blocked upgrade's ore/bars (no forge/anvil for them yet) go back to storage.
+		chainItems.Clear();
 		bool outer = woodAllowed;
 		var outerGoal = planning;
 		planning = goal;
