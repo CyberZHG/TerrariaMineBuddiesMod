@@ -253,6 +253,9 @@ public sealed class BotVitals
 			UpdateJump();
 			Avatar.UpdateLifeRegen();
 			Avatar.UpdateManaRegen();
+			// Draw a little less monster attention than the player, so enemies prefer the player and
+			// buddies aren't swarmed (negative aggro = less targeted, like a stealthy torch).
+			Avatar.aggro -= BotAggroReduction;
 		}
 		catch (Exception exception)
 		{
@@ -263,6 +266,7 @@ public sealed class BotVitals
 		}
 	}
 
+	const int BotAggroReduction = 300; // modest: enemies lean toward the player, not the swarm of buddies
 	const float BaseRunSpeed = 3f;
 	const float BaseRunAcceleration = 0.08f;
 	const float BaseRunSlowdown = 0.2f;
