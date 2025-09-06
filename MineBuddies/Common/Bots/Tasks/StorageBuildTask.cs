@@ -72,6 +72,12 @@ public sealed class StorageBuildTask : BotTask
 			return Blocked($"no furnace within {StationScanRadius} tiles of world spawn — gray brick needs one");
 		if (FindStation(TileID.WorkBenches) == null)
 			return Blocked($"no work bench within {StationScanRadius} tiles of world spawn — gray brick walls need one");
+		// Grow the shelves here, not only in Tick: when the base is complete but packed full there is
+		// no claimable work, so Evaluate would score 0, the Tick would never run, and Expand() would
+		// never fire — the base could never grow and chests stayed jammed. Adding the new shelves up
+		// front creates the work that lets a builder engage.
+		if (StorageBase.NeedsExpansion() && !HasClaimableWork())
+			StorageBase.Expand();
 		// When the player is at home (near spawn or the base), every free buddy may
 		// join the build crew — they claim different pieces so they never collide.
 		// While the player is away, keep it to a single builder, and only spare one
