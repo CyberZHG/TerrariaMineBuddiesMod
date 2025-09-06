@@ -303,6 +303,12 @@ public sealed class SquadDirectiveTask : BotTask
 		int bodyRows = (int)Math.Ceiling(body.height / 16f);
 		if (FindHiddenStand(work.X, work.Y, bodyRows, body) is not Vector2 feet)
 			return false;
+		// Only warp if the hidden landing is meaningfully CLOSER to the work than the buddy already
+		// is. When the frontier is near the player (on-screen), the nearest off-screen spot can be a
+		// screen away — warping there would fling a buddy that could just walk in far off instead.
+		var workCenter = new Vector2((work.X + 0.5f) * 16f, (work.Y + 0.5f) * 16f);
+		if (Vector2.Distance(feet, workCenter) >= Vector2.Distance(body.Center, workCenter) - 16f * 8f)
+			return false;
 		body.position = new Vector2(feet.X - body.width / 2f, feet.Y - body.height);
 		body.velocity = Vector2.Zero;
 		body.netUpdate = true;
