@@ -48,7 +48,7 @@ public static class TorchPlacer
 		}
 	}
 
-	const int BulbRingReach = 6;
+	const int BulbRingReach = 12;
 
 	// A Plantera's Bulb the buddy passes close to gets ringed with torches so the player
 	// spots it (and so it is lit for the fight). One torch per call, filling the ring over

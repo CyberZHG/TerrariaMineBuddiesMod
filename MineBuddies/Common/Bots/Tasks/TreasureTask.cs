@@ -32,7 +32,9 @@ public sealed class TreasureTask : BotTask
 		if (target is not Point tile)
 			return 0f;
 		Detail = Lang.GetMapObjectName(Main.tile[tile.X, tile.Y].TileType) ?? "";
-		return 70f;
+		// A permanent max-life/mana boost is worth stopping for — above routine mining/storing and a
+		// casual follow, so a buddy that wants it doesn't just walk past one it's right next to.
+		return 80f;
 	}
 
 	const int DirectScanRadius = 24;
