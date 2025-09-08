@@ -22,6 +22,7 @@ Keybinds: {
 	CycleBuddyMode.DisplayName: Buddies: toggle hold position
 	ToggleBuddyDigging.DisplayName: Buddies: toggle digging
 	ToggleBuddyPlacing.DisplayName: Buddies: toggle placing
+	CycleBuddySpacing.DisplayName: Buddies: cycle follow distance
 }
 
 OrderBar: {
@@ -32,6 +33,10 @@ OrderBar: {
 	DigOff: Dig: off
 	PlaceOn: Place: on
 	PlaceOff: Place: off
+	Spacing: "Gap: {0}"
+	SpacingNear: close
+	SpacingDefault: default
+	SpacingFar: far
 }
 
 Upgrade: {

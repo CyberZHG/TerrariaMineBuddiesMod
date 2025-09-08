@@ -34,6 +34,7 @@ public static class BuddyOrderBar
 		x += Chip(sb, Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)), x, y, ModeTone, BuddyOrders.CycleMode, allowClicks);
 		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")), x, y, BuddyOrders.NoDig ? OffTone : OnTone, BuddyOrders.ToggleNoDig, allowClicks);
 		x += Chip(sb, Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")), x, y, BuddyOrders.NoPlace ? OffTone : OnTone, BuddyOrders.ToggleNoPlace, allowClicks);
+		x += Chip(sb, SpacingLabel(), x, y, ModeTone, BuddyOrders.CycleSpacing, allowClicks);
 		return x - start;
 	}
 
@@ -47,8 +48,11 @@ public static class BuddyOrderBar
 	{
 		return ChipW(Language.GetTextValue(LocPrefix + "Mode", ModeName(BuddyOrders.Mode)))
 			+ ChipW(Language.GetTextValue(LocPrefix + (BuddyOrders.NoDig ? "DigOff" : "DigOn")))
-			+ ChipW(Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")));
+			+ ChipW(Language.GetTextValue(LocPrefix + (BuddyOrders.NoPlace ? "PlaceOff" : "PlaceOn")))
+			+ ChipW(SpacingLabel());
 	}
+
+	static string SpacingLabel() => Language.GetTextValue(LocPrefix + "Spacing", Language.GetTextValue(LocPrefix + "Spacing" + BuddyOrders.Spacing));
 
 	static float ChipW(string text) => FontAssets.MouseText.Value.MeasureString(text).X * ChipScale + ChipPadX * 2 + ChipGap;
 

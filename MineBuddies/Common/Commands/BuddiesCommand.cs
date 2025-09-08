@@ -9,7 +9,7 @@ public sealed class BuddiesCommand : ModCommand
 {
 	public override CommandType Type => CommandType.Chat;
 	public override string Command => "buddies";
-	public override string Usage => "/buddies <work|hold|nodig|noplace|status>";
+	public override string Usage => "/buddies <work|hold|nodig|noplace|near|default|far|status>";
 	public override string Description => "Set standing orders for all buddies.";
 
 	public override void Action(CommandCaller caller, string input, string[] args)
@@ -33,6 +33,21 @@ public sealed class BuddiesCommand : ModCommand
 			case "noplace":
 			case "place":
 				BuddyOrders.ToggleNoPlace();
+				break;
+			case "near":
+			case "close":
+				BuddyOrders.SetSpacing(FollowSpacing.Near);
+				break;
+			case "default":
+			case "normalspacing":
+				BuddyOrders.SetSpacing(FollowSpacing.Default);
+				break;
+			case "far":
+			case "back":
+				BuddyOrders.SetSpacing(FollowSpacing.Far);
+				break;
+			case "spacing":
+				BuddyOrders.CycleSpacing();
 				break;
 			case "status":
 				break;

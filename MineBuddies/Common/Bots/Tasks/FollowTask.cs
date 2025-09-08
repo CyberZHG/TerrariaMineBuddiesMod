@@ -88,7 +88,9 @@ public sealed class FollowTask : BotTask
 	// A buddy trails at the slot matching its rank among the LIVING buddies that follow this player,
 	// not its own fixed distance — so when a nearer buddy dies, the ones behind each move up one
 	// slot and the player always has a buddy close by (the emptied slots are the farthest ones).
-	float EffectiveFollowDistance()
+	float EffectiveFollowDistance() => RankedFollowDistance() * Systems.BuddyOrders.SpacingScale;
+
+	float RankedFollowDistance()
 	{
 		var peers = Systems.BotWorldSystem.Bots
 			.Where(b => b.FactionId == Bot.FactionId && b.FollowPlayer == Bot.FollowPlayer)

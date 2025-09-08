@@ -13,17 +13,19 @@ public sealed class BuddyKeybinds : ModSystem
 	public static ModKeybind CycleMode { get; private set; }
 	public static ModKeybind ToggleDigging { get; private set; }
 	public static ModKeybind TogglePlacing { get; private set; }
+	public static ModKeybind CycleSpacing { get; private set; }
 
 	public override void Load()
 	{
 		CycleMode = KeybindLoader.RegisterKeybind(Mod, "CycleBuddyMode", "OemSemicolon");
 		ToggleDigging = KeybindLoader.RegisterKeybind(Mod, "ToggleBuddyDigging", "OemComma");
 		TogglePlacing = KeybindLoader.RegisterKeybind(Mod, "ToggleBuddyPlacing", "OemPeriod");
+		CycleSpacing = KeybindLoader.RegisterKeybind(Mod, "CycleBuddySpacing", "OemQuotes");
 	}
 
 	public override void Unload()
 	{
-		CycleMode = ToggleDigging = TogglePlacing = null;
+		CycleMode = ToggleDigging = TogglePlacing = CycleSpacing = null;
 	}
 }
 
@@ -39,6 +41,8 @@ public sealed class BuddyKeybindPlayer : ModPlayer
 			Announce((!BuddyOrders.NoDig ? "no digging" : "digging on"), BuddyOrders.ToggleNoDig);
 		if (BuddyKeybinds.TogglePlacing.JustPressed)
 			Announce((!BuddyOrders.NoPlace ? "no placing" : "placing on"), BuddyOrders.ToggleNoPlace);
+		if (BuddyKeybinds.CycleSpacing.JustPressed)
+			Announce(BuddyOrders.SpacingName(BuddyOrders.NextSpacing), BuddyOrders.CycleSpacing);
 	}
 
 	static void Announce(string intent, System.Action act)
