@@ -23,6 +23,7 @@ public sealed class FunctionBench : ModSystem
 	static bool Active => HeadlessTestMode.Scenario == "func";
 
 	const int SettleTicks = 30;
+	static readonly bool Trace = Environment.GetEnvironmentVariable("AUTOTERRA_FUNC_TRACE") == "1";
 
 	readonly record struct Verdict(bool Pass, string Detail);
 
@@ -76,7 +77,12 @@ public sealed class FunctionBench : ModSystem
 		var bench = cases[caseIndex];
 		Verdict? verdict = bench.Probe(elapsed - SettleTicks);
 		if (verdict == null && elapsed - SettleTicks < (uint)bench.TimeoutTicks)
+		{
+			if (Trace && (elapsed - SettleTicks) % 120 == 0)
+				foreach (var bot in BotWorldSystem.Bots.Where(b => b.Brain.Override == null))
+					BotDiagnostics.LogWorld($"func trace {bench.Name} t={elapsed - SettleTicks} {bot.Name}: task={bot.Brain.Current?.NameKey ?? "null"} detail='{bot.Brain.Current?.Detail}' at {bot.CenterTile} used={Inventory.UsedSlots(bot.Avatar)} {bot.Motor.Describe()}");
 			return;
+		}
 		var decided = verdict ?? new Verdict(false, "timed out");
 		results.Add($"{bench.Name}: {(decided.Pass ? "PASS" : "FAIL")}");
 		BotDiagnostics.LogWorld($"func bench {bench.Name}: {(decided.Pass ? "PASS" : "FAIL")} - {decided.Detail}");
@@ -348,6 +354,13 @@ public sealed class FunctionBench : ModSystem
 		BagKeepStoreCase(),
 		LifeCrystalCase(),
 		ExpansionCase(),
+		StoreSurplusCase(),
+		DonationDrainCase(),
+		TidyMisfiledCase(),
+		SquadDigCase(),
+		SquadPlatformCase(),
+		SquadPlatformNoMaterialCase(),
+		SquadRopeCase(),
 	};
 
 	// The materializer produces a vanilla-correct base (self-check for every storage case).
@@ -487,6 +500,257 @@ public sealed class FunctionBench : ModSystem
 
 	int expandBefore;
 	int crystalMaxBefore;
+	int surplusUsedBefore;
+
+	// A buddy near the base with a surplus bag actually offloads it (bag frees up, ore lands
+	// on a shelf) — the end-to-end version of the "bag stays full" complaint.
+	Case StoreSurplusCase() => new()
+	{
+		Name = "StoreSurplus",
+		TimeoutTicks = 40 * 60,
+		Setup = () =>
+		{
+			MaterializeBase();
+			var bot = Worker;
+			PlaceAt(bot, StorageBase.InteriorLeft + 3, StorageBase.FloorRow);
+			// A genuinely full bag: the urgent "offload a full bag" store dominates (a full bag
+			// can't loot or do much else), so the case measures exactly the offload, not which
+			// chore the buddy happens to pick.
+			FillBag(bot, ItemID.CopperOre, Inventory.MainSlotCount - 2);
+			Add(bot, ItemID.CopperPickaxe, 1);
+			surplusUsedBefore = Inventory.UsedSlots(bot.Avatar);
+			Free(bot);
+		},
+		Probe = _ =>
+		{
+			var bot = Worker;
+			int oreStored = BaseStorage.Count(BotWorldSystem.Group, ItemID.CopperOre);
+			int used = Inventory.UsedSlots(bot.Avatar);
+			if (used < surplusUsedBefore && oreStored > 0)
+				return new Verdict(true, $"bag {surplusUsedBefore} -> {used} used slots, {oreStored} ore shelved");
+			return null;
+		},
+	};
+
+	// The shared donation chest gets drained: items the player dropped in are carried off and
+	// shelved, the chest left standing and empty ("nobody is clearing the donation chest").
+	Case DonationDrainCase() => new()
+	{
+		Name = "DonationDrain",
+		TimeoutTicks = 45 * 60,
+		Setup = () =>
+		{
+			MaterializeBase();
+			int index = DonationChestIndex();
+			if (index < 0)
+			{
+				BotDiagnostics.LogWorld("func bench DonationDrain: no donation chest found");
+				return;
+			}
+			var chest = Main.chest[index];
+			foreach (int type in new[] { ItemID.CopperOre, ItemID.DirtBlock, ItemID.Torch, ItemID.Gel })
+				chest.item[Array.FindIndex(chest.item, slot => slot == null || slot.IsAir)] = new Item(type, 120);
+			foreach (var bot in Crew)
+				Free(bot);
+		},
+		Probe = _ =>
+		{
+			int index = DonationChestIndex();
+			if (index < 0)
+				return new Verdict(false, "donation chest vanished");
+			var chest = Main.chest[index];
+			if (chest.item.All(item => item == null || item.IsAir))
+				return new Verdict(true, "donation chest drained to empty");
+			return null;
+		},
+	};
+
+	// A misfiled item sitting in a category chest is moved out to where it belongs.
+	Case TidyMisfiledCase() => new()
+	{
+		Name = "TidyMisfiled",
+		TimeoutTicks = 40 * 60,
+		Setup = () =>
+		{
+			MaterializeBase();
+			var ore = BaseStorage.Chests(BotWorldSystem.Group).FirstOrDefault(c => BaseStorage.CategoryOfChest(BotWorldSystem.Group, c) == BuddyShelfCategory.Ores);
+			if (ore == null)
+			{
+				BotDiagnostics.LogWorld("func bench TidyMisfiled: no ore chest");
+				return;
+			}
+			// A plain block (Blocks category) misfiled on the ore shelf: unlike a lone weapon it is
+			// not adopted as the buddy's kit, so it is actually carried off and re-shelved.
+			ore.item[0] = new Item(ItemID.StoneBlock, 50);
+			foreach (var bot in Crew)
+				Free(bot);
+		},
+		Probe = _ =>
+		{
+			var ore = BaseStorage.Chests(BotWorldSystem.Group).FirstOrDefault(c => BaseStorage.CategoryOfChest(BotWorldSystem.Group, c) == BuddyShelfCategory.Ores);
+			if (ore == null)
+				return new Verdict(false, "ore chest vanished");
+			bool stillThere = ore.item.Any(item => item != null && item.type == ItemID.StoneBlock);
+			bool refiled = BaseStorage.Count(BotWorldSystem.Group, ItemID.StoneBlock) > 0;
+			if (!stillThere && refiled)
+				return new Verdict(true, "stone block rehomed off the ore shelf");
+			return null;
+		},
+	};
+
+	// --- squad engineering jobs ----------------------------------------------
+
+	Point DigOrigin => new(Main.spawnTileX + 100, Main.spawnTileY + 40);
+	Point PlatformOrigin => new(Main.spawnTileX + 100, Main.spawnTileY + 62);
+	Point RopeOrigin => new(Main.spawnTileX + 100, Main.spawnTileY + 90);
+
+	// A dig run tunnels through solid ground to the side.
+	Case SquadDigCase() => new()
+	{
+		Name = "SquadDig",
+		TimeoutTicks = 55 * 60,
+		Setup = () =>
+		{
+			var o = DigOrigin;
+			// A sealed room so the one freed buddy can't wander off looting — its only reachable
+			// work is the dig face, and the dig lane is a dirt wall to the right of its start.
+			SealedRoom(o.X - 4, o.Y - 3, o.X + 16, o.Y);
+			FillSolid(o.X + 1, o.Y - 2, o.X + 15, o.Y, TileID.Dirt);
+			var bot = Worker;
+			PlaceAt(bot, o.X, o.Y + 1); // feet at the origin row, standing on the floor below it
+			Add(bot, ItemID.CopperPickaxe, 1);
+			Free(bot);
+			SquadDirectives.Request(SquadKind.DigToEdge, SquadDir.Right, o.X, o.Y);
+		},
+		Probe = _ =>
+		{
+			var o = DigOrigin;
+			int cleared = Enumerable.Range(1, 10).Count(k => !Solid(o.X + k, o.Y));
+			return cleared >= 3 ? new Verdict(true, $"tunnelled {cleared}/10 columns (frontier {SquadDirectives.Frontier})") : (Verdict?)null;
+		},
+	};
+
+	// A platform run lays a plank walkway across open air (buddy carries planks).
+	Case SquadPlatformCase() => new()
+	{
+		Name = "SquadPlatform",
+		TimeoutTicks = 55 * 60,
+		Setup = () =>
+		{
+			var o = PlatformOrigin;
+			SealedRoom(o.X - 4, o.Y - 4, o.X + 16, o.Y + 4);        // sealed open-air room
+			FillSolid(o.X - 4, o.Y + 1, o.X, o.Y + 1, TileID.Dirt); // a starting ledge at feet level
+			var bot = Worker;
+			PlaceAt(bot, o.X, o.Y + 1); // feet at the origin row
+			Add(bot, ItemID.WoodPlatform, 200);
+			Add(bot, ItemID.CopperPickaxe, 1);
+			Free(bot);
+			SquadDirectives.Request(SquadKind.PlatformRun, SquadDir.Right, o.X, o.Y);
+		},
+		Probe = _ =>
+		{
+			var o = PlatformOrigin;
+			int planks = Enumerable.Range(1, 10).Count(k => IsPlatformTile(o.X + k, o.Y + 1));
+			return planks >= 3 ? new Verdict(true, $"laid {planks}/10 planks (frontier {SquadDirectives.Frontier})") : (Verdict?)null;
+		},
+	};
+
+	// With no planks in hand and no way to make any out in the field, the run must NOT
+	// fabricate a walkway — the buddy heads home to restock instead of laying nothing.
+	Case SquadPlatformNoMaterialCase() => new()
+	{
+		Name = "SquadPlatformNoMaterial",
+		TimeoutTicks = 8 * 60,
+		Setup = () =>
+		{
+			var o = PlatformOrigin;
+			SealedRoom(o.X - 4, o.Y - 4, o.X + 16, o.Y + 4);
+			FillSolid(o.X - 4, o.Y + 1, o.X, o.Y + 1, TileID.Dirt);
+			var bot = Worker;
+			PlaceAt(bot, o.X, o.Y + 1); // feet at the origin row
+			Add(bot, ItemID.CopperPickaxe, 1); // pickaxe only, no planks
+			Free(bot);
+			SquadDirectives.Request(SquadKind.PlatformRun, SquadDir.Right, o.X, o.Y);
+		},
+		Probe = elapsed =>
+		{
+			var o = PlatformOrigin;
+			int planks = Enumerable.Range(1, 10).Count(k => IsPlatformTile(o.X + k, o.Y + 1));
+			if (planks > 0)
+				return new Verdict(false, $"laid {planks} planks with none in hand");
+			if (elapsed >= 7 * 60)
+				return new Verdict(true, "laid nothing without planks, as it should");
+			return null;
+		},
+	};
+
+	// A rope run strings a rope column down an open shaft.
+	Case SquadRopeCase() => new()
+	{
+		Name = "SquadRope",
+		TimeoutTicks = 55 * 60,
+		Setup = () =>
+		{
+			var o = RopeOrigin;
+			SealedRoom(o.X - 4, o.Y - 2, o.X + 2, o.Y + 14); // sealed shaft with room to one side
+			SetBlock(o.X, o.Y - 1, TileID.Dirt);             // the anchor the top rope hangs from
+			// A standing ledge two tiles to the left of the shaft — outside the dig columns
+			// (o.X +/- 1), so the buddy keeps its footing while it drops the rope into the pit,
+			// just as a player stands at a pit edge.
+			FillSolid(o.X - 4, o.Y + 1, o.X - 2, o.Y + 1, TileID.Dirt);
+			var bot = Worker;
+			PlaceAt(bot, o.X - 3, o.Y + 1); // feet at the origin row on the side ledge
+			Add(bot, ItemID.Rope, 200);
+			Add(bot, ItemID.CopperPickaxe, 1);
+			Free(bot);
+			SquadDirectives.Request(SquadKind.RopeRun, SquadDir.Down, o.X, o.Y);
+		},
+		Probe = _ =>
+		{
+			var o = RopeOrigin;
+			int ropes = Enumerable.Range(0, 12).Count(k => IsRopeTile(o.X, o.Y + k));
+			return ropes >= 2 ? new Verdict(true, $"strung {ropes}/12 rope tiles (frontier {SquadDirectives.Frontier})") : (Verdict?)null;
+		},
+	};
+
+	// --- tile helpers ---------------------------------------------------------
+
+	static bool Solid(int x, int y) => WorldGen.InWorld(x, y, 1) && Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] && !Main.tileSolidTop[Main.tile[x, y].TileType];
+	static bool IsPlatformTile(int x, int y) => WorldGen.InWorld(x, y, 1) && Main.tile[x, y].HasTile && TileID.Sets.Platforms[Main.tile[x, y].TileType];
+	static bool IsRopeTile(int x, int y) => WorldGen.InWorld(x, y, 1) && Main.tile[x, y].HasTile && Main.tileRope[Main.tile[x, y].TileType];
+
+	// A solid-walled room: a one-tile dirt shell with the interior hollowed out, so a freed
+	// buddy placed inside can only work the job set up for it (no chest to loot, nowhere to
+	// wander off to) and the result is deterministic.
+	static void SealedRoom(int x1, int y1, int x2, int y2)
+	{
+		FillSolid(x1 - 1, y1 - 1, x2 + 1, y2 + 1, TileID.Dirt);
+		ClearBox(x1, y1, x2, y2);
+	}
+
+	static void FillBag(Bot bot, int type, int slots)
+	{
+		int max = Math.Max(1, new Item(type).maxStack);
+		for (int i = 0; i < slots && i < Inventory.MainSlotCount; i++)
+			bot.Avatar.inventory[i] = new Item(type, max);
+	}
+
+	static void FillSolid(int x1, int y1, int x2, int y2, ushort type)
+	{
+		for (int x = x1; x <= x2; x++)
+			for (int y = y1; y <= y2; y++)
+				SetBlock(x, y, type);
+	}
+
+	static void ClearBox(int x1, int y1, int x2, int y2)
+	{
+		for (int x = x1; x <= x2; x++)
+			for (int y = y1; y <= y2; y++)
+				Main.tile[x, y].ClearTile();
+		for (int x = x1; x <= x2; x++)
+			for (int y = y1; y <= y2; y++)
+				WorldGen.SquareTileFrame(x, y, true);
+	}
 
 	sealed class StillTask : BotTask
 	{
