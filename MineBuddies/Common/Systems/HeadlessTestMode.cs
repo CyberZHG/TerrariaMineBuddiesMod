@@ -18,7 +18,7 @@ public sealed class HeadlessTestMode : ModSystem
 	// A headless server has no real player, so the "player at home" build trigger never
 	// fires on its own. Under the debug scenario, pretend one is home so the build-crew
 	// path can be exercised and watched. AUTOTERRA_HOME=0 opts out.
-	public static bool PretendPlayerHome => Scenario == "debug" && Environment.GetEnvironmentVariable("AUTOTERRA_HOME") != "0";
+	public static bool PretendPlayerHome => Scenario is "debug" or "func" && Environment.GetEnvironmentVariable("AUTOTERRA_HOME") != "0";
 
 	public static bool WeakBosses => Enabled && Environment.GetEnvironmentVariable("AUTOTERRA_WEAK_BOSS") == "1";
 	public static Config.FactionRelation? RelationOverride =>
@@ -34,6 +34,7 @@ public sealed class HeadlessTestMode : ModSystem
 	public static int? MapBuddyOverride => Scenario switch
 	{
 		"nav" => Math.Max(1, BotsPerFactionOverride ?? 1),
+		"func" => Math.Max(1, BotsPerFactionOverride ?? 3),
 		"debug" => BotsPerFactionOverride,
 		_ => null
 	};
