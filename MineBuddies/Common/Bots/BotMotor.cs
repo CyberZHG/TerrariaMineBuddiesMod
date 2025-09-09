@@ -37,7 +37,10 @@ public sealed class BotMotor
 		}
 		if (current < 0f)
 			current *= 0.7f;
-		current += current < RopeClimbSpeed ? 0.2f : 0.1f;
+		// Accelerate down the rope briskly (the old 0.2-then-0.1 ramp crawled toward the cap, so an
+		// active climb-down — squad rope run, a commanded descent — barely got moving before the
+		// column ended). Climbing up (the branch above) is left on its gentler ramp.
+		current += 0.5f;
 		return Math.Min(current, RopeDescendMax);
 	}
 
@@ -1264,13 +1267,16 @@ public sealed class BotMotor
 	{
 		if (climbingRopeAt == Main.GameUpdateCount || wantsJump || npc.velocity.Y < 0f || !OnRope(npc))
 			return;
-		// Deliberately heading down (the target is well below — a rope-down build, or a descent to
-		// a job down the rope): ride the rope down at rope speed instead of clamping to it. Holding
-		// here is what left buddies inching down a rope they were trying to descend.
-		if (destination is Vector2 dest && dest.Y > npc.Center.Y + 24f)
+		// Heading down at all (the destination is below us — following the player down a rope, a
+		// rope-down build, or a descent to a job down the rope): ride the rope down at rope speed
+		// instead of clamping to it. The old +24px threshold meant that while following a player who
+		// is themselves descending the rope the destination stayed only a few pixels below, so this
+		// never fired and the buddy was clamped to velocity.Y=0 every tick — inching down the rope a
+		// pixel at a time. Any destination below us now rides down.
+		if (destination is Vector2 dest && dest.Y > npc.Center.Y + 4f)
 		{
 			npc.GravityMultiplier = MultipliableFloat.One * 0f;
-			npc.velocity.Y = Math.Min(Math.Max(npc.velocity.Y, 0f) + 0.4f, RopeDescendMax);
+			npc.velocity.Y = Math.Min(Math.Max(npc.velocity.Y, 0f) + 0.5f, RopeDescendMax);
 			return;
 		}
 		var body = BodyTiles.Of(npc);
