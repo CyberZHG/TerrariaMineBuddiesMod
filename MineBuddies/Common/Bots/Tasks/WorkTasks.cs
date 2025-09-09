@@ -17,7 +17,6 @@ public sealed class CraftTask : BotTask
 	const float BaseArrivalRadius = 16f * 2f;
 	const float StationArrivalRadius = 16f * 3f;
 	const float StationStandRadius = 12f;
-	const float RecallTripDistance = 16f * 120f;
 	const int RecallAfterWorkTicks = 600;
 
 	int craftTimer;
@@ -276,7 +275,7 @@ public sealed class CraftTask : BotTask
 			IsFinished = true;
 			return;
 		}
-		if (Vector2.Distance(Bot.Center, station.ToWorldCoordinates()) > RecallTripDistance && Bot.Hands.TicksSinceWork > RecallAfterWorkTicks && Bot.Faction.Settlement?.Contains(station.X, station.Y) != false && (RecallLandsAtBase() || Bot.OutpostBed != null) && RecallBringsCloser(station.ToWorldCoordinates()) && TryRecallToCamp())
+		if (Bot.Hands.TicksSinceWork > RecallAfterWorkTicks && RecallForBaseChore(station))
 			return;
 		var standAt = World.Grounds.StandingSpotNear(station) is Point feet ? Navigation.PathFinder.BodyCenterAt(feet) : station.ToWorldCoordinates();
 		bool remote = Bot.Faction.Settlement?.Contains(station.X, station.Y) != true;

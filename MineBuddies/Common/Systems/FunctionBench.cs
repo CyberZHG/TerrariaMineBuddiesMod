@@ -8,6 +8,7 @@ using Terraria.ModLoader;
 using MineBuddies.Common.Bots;
 using MineBuddies.Common.Bots.Tasks;
 using MineBuddies.Common.Building;
+using MineBuddies.Common.Planning;
 
 namespace MineBuddies.Common.Systems;
 
@@ -345,6 +346,7 @@ public sealed class FunctionBench : ModSystem
 		return -1;
 	}
 
+
 	// --- the cases ------------------------------------------------------------
 
 	Case[] BuildCases() => new[]
@@ -357,6 +359,7 @@ public sealed class FunctionBench : ModSystem
 		StoreSurplusCase(),
 		DonationDrainCase(),
 		TidyMisfiledCase(),
+		LuminitePreferenceCase(),
 		SquadDigCase(),
 		SquadPlatformCase(),
 		SquadPlatformNoMaterialCase(),
@@ -595,6 +598,62 @@ public sealed class FunctionBench : ModSystem
 			if (!stillThere && refiled)
 				return new Verdict(true, "stone block rehomed off the ore shelf");
 			return null;
+		},
+	};
+
+	// Each buddy upgrades to the Luminite (lunar) gear of its OWN combat style and leaves the
+	// other three classes' sets alone — melee -> Solar Flare, ranged -> Vortex, magic -> Nebula,
+	// summon -> Stardust. Checks both the preference mapping (its own class armour counts as an
+	// upgrade, the others never do) and that, handed Luminite bars + all four fragments, the
+	// planned craft for each style is its own class, never an off-class set.
+	Case LuminitePreferenceCase() => new()
+	{
+		Name = "LuminitePreference",
+		TimeoutTicks = 5 * 60,
+		Setup = () => { },
+		Probe = _ =>
+		{
+			var bot = Worker;
+			var helmetOf = new (CombatStyle style, int helmet)[]
+			{
+				(CombatStyle.Melee, ItemID.SolarFlareHelmet),
+				(CombatStyle.Ranged, ItemID.VortexHelmet),
+				(CombatStyle.Magic, ItemID.NebulaHelmet),
+				(CombatStyle.Summon, ItemID.StardustHelmet),
+			};
+			var bad = new List<string>();
+			var savedStyle = bot.Personality.Style;
+			foreach (var (style, _) in helmetOf)
+			{
+				bot.Personality.Style = style;
+				// Preference mapping: own-class helmet is an upgrade, every other class's is not.
+				foreach (var (s, helmet) in helmetOf)
+				{
+					bool improves = CraftableUpgradeGoal.Improves(bot, new Item(helmet));
+					if (s == style && !improves)
+						bad.Add($"{style} ignores its own {Lang.GetItemNameValue(helmet)}");
+					if (s != style && improves)
+						bad.Add($"{style} would take off-class {Lang.GetItemNameValue(helmet)}");
+				}
+				// Planned craft, given full Luminite stock: can make something, never off-class armour.
+				ClearBag(bot);
+				Add(bot, ItemID.LunarBar, 200);
+				Add(bot, ItemID.FragmentSolar, 200);
+				Add(bot, ItemID.FragmentVortex, 200);
+				Add(bot, ItemID.FragmentNebula, 200);
+				Add(bot, ItemID.FragmentStardust, 200);
+				Add(bot, ItemID.CopperPickaxe, 1);
+				var plan = CraftableUpgradeGoal.CraftedUpgrade(bot);
+				if (plan == null)
+					bad.Add($"{style} plans no Luminite craft at all");
+				else if (plan is CraftStep craft && Equipment.ArmorClass(craft.Recipe.createItem.type) is CombatStyle cls && cls != style)
+					bad.Add($"{style} plans off-class {craft.Recipe.createItem.Name}");
+				ClearBag(bot);
+			}
+			bot.Personality.Style = savedStyle;
+			return bad.Count == 0
+				? new Verdict(true, "all 4 styles craft only their own Luminite set")
+				: new Verdict(false, string.Join("; ", bad));
 		},
 	};
 

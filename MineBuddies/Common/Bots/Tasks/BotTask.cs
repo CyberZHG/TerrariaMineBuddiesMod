@@ -52,11 +52,38 @@ public abstract class BotTask
 	protected bool TryRecallToCamp()
 	{
 		bool viaOutpost = Bot.OutpostBed != null && !RecallLandsAtBase();
-		if (!TryRecallHome())
+		// When we only have a respawn point out at an outpost, the mirror still has to put us at
+		// the base (CampLanding), not back at the outpost bed — so pass the base as the landing.
+		if (!TryRecallHome("Home", viaOutpost ? Bot.Faction.BaseFeet : null))
 			return false;
 		if (viaOutpost)
 			LeaveOutpostIfBedside();
 		return true;
+	}
+
+	// Recall straight to the shared base for a base chore (emptying a full bag, tidying,
+	// draining the donation chest, crafting at the base stations). Unlike TryRecallToCamp this
+	// always lands at the base itself rather than the respawn/bed point, so a buddy out in the
+	// field can get home to empty its bag even when the player's spawn is nowhere near the base.
+	// That stranding — a full-bag buddy whose respawn is outside the settlement could never
+	// recall, so it circled far away forever and its bag never freed — was the "bots keep going
+	// back to tidy but the bag never empties" bug.
+	protected bool TryRecallToBase() => TryRecallHome("Home", Bot.Faction.BaseFeet);
+
+	// The shared gate for a base chore whose target (a chest, a station) sits at or near the base:
+	// if we are a long trip away, the base is much closer to the target than we are, and we carry a
+	// mirror off cooldown, blink to the base (right next to the target) instead of trudging —
+	// regardless of where the respawn point is. Anchored on the base geometry, not Faction.Settlement
+	// (which a chore target is near by definition), so it fires whether or not a settlement is built.
+	protected bool RecallForBaseChore(Point targetTile)
+	{
+		var target = targetTile.ToWorldCoordinates();
+		return Vector2.Distance(Bot.Center, target) > 16f * 80f
+			&& Vector2.Distance(Bot.Faction.BaseFeet, target) + RecallGainTiles * 16f < Vector2.Distance(Bot.Center, target)
+			&& CarriesRecall(Avatar)
+			&& Main.GameUpdateCount - Bot.LastRecallAt >= RecallCooldownTicks
+			&& !Systems.SquadDirectives.Active
+			&& TryRecallToBase();
 	}
 
 	const float RecallGainTiles = 40f;
@@ -68,11 +95,12 @@ public abstract class BotTask
 
 	const int PointlessRecallTiles = 8;
 
-	protected bool TryRecallHome(string reason = "Home")
+	protected bool TryRecallHome(string reason = "Home", Vector2? landing = null)
 	{
+		var home = landing ?? BotWorldSystem.RespawnFeet(Bot);
 		var recall = Inventory.Items(Avatar).FirstOrDefault(item => RecallItems.Contains(item.type));
 		var body = Bot.Npc;
-		if (recall == null || body == null || Vector2.Distance(body.Bottom, BotWorldSystem.RespawnFeet(Bot)) < PointlessRecallTiles * 16f)
+		if (recall == null || body == null || Vector2.Distance(body.Bottom, home) < PointlessRecallTiles * 16f)
 			return false;
 		string name = recall.Name;
 		if (recall.consumable)
@@ -83,7 +111,6 @@ public abstract class BotTask
 		bool silent = reason is "FollowMirror" or "Regroup";
 		if (!silent)
 			SoundEngine.PlaySound(SoundID.Item6, body.Center);
-		var home = BotWorldSystem.RespawnFeet(Bot);
 		Bot.LastRecallAt = Main.GameUpdateCount;
 		body.position = home - new Vector2(body.width / 2f, body.height);
 		body.velocity = Vector2.Zero;

@@ -41,9 +41,59 @@ public sealed class DebugWatch : ModSystem
 			Reseed();
 		if (tick % ProgressInterval == 0)
 			ReportStorage();
-		if (tick == 60 || tick == 1800)
+		if (tick == 60 || tick == 600 || tick == 1800 || tick == 3600 || tick == 7200)
+		{
+			ReportEconomy();
 			InspectStorageAndBags();
+		}
 		tick++;
+	}
+
+	// Why the storage economy may be jammed: is the base full, does it want to expand, and
+	// can the builder even make brick (furnace + work bench must be within reach of WORLD
+	// spawn, not the base). A full base that cannot expand is the "bags/donation never
+	// clear" trap — nothing can be deposited, so no bag frees and the donation chest fills.
+	void ReportEconomy()
+	{
+		var faction = BotWorldSystem.Group;
+		int free = BaseStorage.FreeSlots(faction);
+		int chestCount = BaseStorage.Chests(faction).Count();
+		var furnace = NearestStation(Terraria.ID.TileID.Furnaces);
+		var bench = NearestStation(Terraria.ID.TileID.WorkBenches);
+		var baseTile = StorageBase.Center.ToTileCoordinates();
+		BotDiagnostics.LogWorld($"ECONOMY spawn=({Main.spawnTileX},{Main.spawnTileY}) base=({baseTile.X},{baseTile.Y}) dist={System.Math.Abs(Main.spawnTileX - baseTile.X) + System.Math.Abs(Main.spawnTileY - baseTile.Y)}t "
+			+ $"complete={StorageBase.IsComplete()} shelves={StorageBase.Shelves} chests={chestCount} freeSlots={free} hasRoom={BaseStorage.HasRoom(faction)} needsExpansion={StorageBase.NeedsExpansion()} "
+			+ $"playerAtHome={StorageBase.PlayerAtHome()} furnaceNearSpawn={furnace?.ToString() ?? "NONE"} benchNearSpawn={bench?.ToString() ?? "NONE"}");
+		int donation = 0, donationChests = 0;
+		foreach (var chest in Main.chest)
+			if (chest != null && StorageBase.IsDonationChest(chest.x, chest.y))
+			{
+				donationChests++;
+				donation += chest.item.Count(i => i != null && !i.IsAir);
+			}
+		BotDiagnostics.LogWorld($"DONATION chests={donationChests} filledSlots={donation}");
+	}
+
+	// Replicates StorageBuildTask.FindStation's scan (private there) so the diagnostic can
+	// report whether the expansion gate (furnace + work bench near WORLD spawn) is met.
+	static Point? NearestStation(int tileType)
+	{
+		const int radius = 90;
+		int cx = Main.spawnTileX, cy = Main.spawnTileY, best = int.MaxValue;
+		Point? found = null;
+		for (int x = cx - radius; x <= cx + radius; x++)
+			for (int y = cy - radius; y <= cy + radius; y++)
+			{
+				if (!WorldGen.InWorld(x, y, 10))
+					continue;
+				var tile = Main.tile[x, y];
+				if (!tile.HasTile || tile.TileType != tileType)
+					continue;
+				int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+				if (d < best)
+					(best, found) = (d, new Point(x, y));
+			}
+		return found;
 	}
 
 	// One-shot snapshot of the shelves (category vs what's actually on them) and each buddy's bag,

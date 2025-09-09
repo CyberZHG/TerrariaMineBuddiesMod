@@ -12,7 +12,6 @@ namespace MineBuddies.Common.Bots.Tasks;
 public abstract class ChestVisitTask : BotTask
 {
 	const int HandlingTicks = 20;
-	const float RecallTripDistance = 16f * 80f;
 
 	int handlingTimer;
 
@@ -38,7 +37,11 @@ public abstract class ChestVisitTask : BotTask
 		var tile = BaseStorage.TileOf(chest);
 		if (!Bot.Hands.CanReach(null, tile))
 		{
-			if (Vector2.Distance(Bot.Center, tile.ToWorldCoordinates()) > RecallTripDistance && Bot.Faction.Settlement?.Contains(tile.X, tile.Y) == true && (RecallLandsAtBase() || Bot.OutpostBed != null) && RecallBringsCloser(tile.ToWorldCoordinates()) && TryRecallToCamp())
+			// A store/withdraw/tidy/donation chore whose chest is in the settlement but a long trip
+			// away: mirror straight to the base so a full-bag buddy out in the field can always get
+			// home to empty it, wherever the respawn point happens to be (not only when it lands in
+			// the settlement). This is the fix for far-ranging buddies whose bags never freed.
+			if (RecallForBaseChore(tile))
 				return;
 			if (!TravelOrTunnel(tile.ToWorldCoordinates(16f, 16f), 24f))
 				IsFinished = true;
