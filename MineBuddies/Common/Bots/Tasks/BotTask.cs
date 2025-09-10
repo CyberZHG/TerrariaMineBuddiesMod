@@ -71,15 +71,20 @@ public abstract class BotTask
 	protected bool TryRecallToBase() => TryRecallHome("Home", Bot.Faction.BaseFeet);
 
 	// The shared gate for a base chore whose target (a chest, a station) sits at or near the base:
-	// if we are a long trip away, the base is much closer to the target than we are, and we carry a
-	// mirror off cooldown, blink to the base (right next to the target) instead of trudging —
-	// regardless of where the respawn point is. Anchored on the base geometry, not Faction.Settlement
-	// (which a chore target is near by definition), so it fires whether or not a settlement is built.
+	// blink to the base only when the buddy genuinely CANNOT walk/tunnel there (no route or stuck).
+	// A buddy that can reach the base on foot just walks — so this never yanks a buddy out of the
+	// field (or out of a fight) for a routine chore; it only rescues one that is truly stranded (the
+	// far full-bag buddy whose respawn is outside the settlement, which otherwise circled forever and
+	// never freed its bag). Conditions: a long trip from a target the base sits much closer to, no
+	// walkable route, a mirror off cooldown, and no active squad job. Anchored on the base geometry,
+	// not Faction.Settlement (which a chore target is near by definition), so it fires with or without
+	// a built settlement.
 	protected bool RecallForBaseChore(Point targetTile)
 	{
 		var target = targetTile.ToWorldCoordinates();
 		return Vector2.Distance(Bot.Center, target) > 16f * 80f
 			&& Vector2.Distance(Bot.Faction.BaseFeet, target) + RecallGainTiles * 16f < Vector2.Distance(Bot.Center, target)
+			&& (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
 			&& CarriesRecall(Avatar)
 			&& Main.GameUpdateCount - Bot.LastRecallAt >= RecallCooldownTicks
 			&& !Systems.SquadDirectives.Active
