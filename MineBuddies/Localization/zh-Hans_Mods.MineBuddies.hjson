@@ -33,7 +33,7 @@ OrderBar: {
 	DigOff: 挖掘：关
 	PlaceOn: 放置：开
 	PlaceOff: 放置：关
-	Spacing: "距离：{0}"
+	Spacing: 距离：{0}
 	SpacingNear: 近
 	SpacingDefault: 默认
 	SpacingFar: 远

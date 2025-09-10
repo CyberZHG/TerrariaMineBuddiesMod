@@ -33,7 +33,7 @@ OrderBar: {
 	DigOff: Dig: off
 	PlaceOn: Place: on
 	PlaceOff: Place: off
-	Spacing: "Gap: {0}"
+	Spacing: Gap: {0}
 	SpacingNear: close
 	SpacingDefault: default
 	SpacingFar: far

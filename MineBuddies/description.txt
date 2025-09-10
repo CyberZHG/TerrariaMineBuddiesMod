@@ -1,8 +1,9 @@
-Your artificially unintelligent buddies who play alongside you.
+Your artificially unintelligent buddies who play alongside you in single player mode.
 
 To enable them, enter a world and adjust the number of buddies in the mod configuration: Settings → Mod Configuration → Mine Buddies.
 
 Your buddies will follow you, fight enemies, and mine resources without stealing your loot.
 
-When you're near the world's original spawn point, your buddies will build a large shared storage base. If you placed crafting stations around the spawn point, they can also upgrade their own equipment.
+When you're near the world's original spawn point, your buddies will build a large shared storage base. If you placed crafting stations around the spawn point, they can also upgrade their own equipment. There is a donation chest by one entrance of the storage base. When you put items inside the chest, buddies will take them to storage and also try to upgrade their gear. 
 
+You can craft a Command Baton from wood to direct buddies on simple digging tasks.
