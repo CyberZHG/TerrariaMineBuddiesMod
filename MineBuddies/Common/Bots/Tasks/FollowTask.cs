@@ -128,8 +128,10 @@ public sealed class FollowTask : BotTask
 		// idle, potter about — rather than huddling around the player. But a buddy stranded far
 		// off (scattered by a squad job, a flee, or a long trek) still regroups to the player
 		// when they are home, so a dead-and-respawned player isn't left with buddies all over
-		// the map that never come back.
-		if (StorageBase.WithinHomeZone(owner.Center) && gap < RegroupRange)
+		// the map that never come back. Exception: when the player has explicitly asked buddies
+		// to keep CLOSE (Near spacing), that overrides the home-potter behaviour — the whole point
+		// of Near is to pull buddies to the player's side, so they trail closely even at the base.
+		if (Systems.BuddyOrders.Spacing != Systems.FollowSpacing.Near && StorageBase.WithinHomeZone(owner.Center) && gap < RegroupRange)
 		{
 			catchingUp = false;
 			return 0f;
