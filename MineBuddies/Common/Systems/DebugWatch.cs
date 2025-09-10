@@ -74,12 +74,23 @@ public sealed class DebugWatch : ModSystem
 		BotDiagnostics.LogWorld($"DONATION chests={donationChests} filledSlots={donation}");
 	}
 
-	// Replicates StorageBuildTask.FindStation's scan (private there) so the diagnostic can
-	// report whether the expansion gate (furnace + work bench near WORLD spawn) is met.
+	// Replicates StorageBuildTask.FindStation's scan (private there) so the diagnostic can report
+	// whether the build/expansion gate (furnace + work bench near the spawn OR the base) is met.
 	static Point? NearestStation(int tileType)
 	{
+		var baseCenter = StorageBase.Center.ToTileCoordinates();
+		return ScanStation(tileType, Main.spawnTileX, Main.spawnTileY) ?? ScanStation(tileType, baseCenter.X, baseCenter.Y);
+	}
+
+	static readonly System.Collections.Generic.HashSet<int> FurnaceTiles = new()
+	{
+		Terraria.ID.TileID.Furnaces, Terraria.ID.TileID.Hellforge, Terraria.ID.TileID.AdamantiteForge, Terraria.ID.TileID.LihzahrdFurnace
+	};
+
+	static Point? ScanStation(int tileType, int cx, int cy)
+	{
 		const int radius = 90;
-		int cx = Main.spawnTileX, cy = Main.spawnTileY, best = int.MaxValue;
+		int best = int.MaxValue;
 		Point? found = null;
 		for (int x = cx - radius; x <= cx + radius; x++)
 			for (int y = cy - radius; y <= cy + radius; y++)
@@ -87,7 +98,8 @@ public sealed class DebugWatch : ModSystem
 				if (!WorldGen.InWorld(x, y, 10))
 					continue;
 				var tile = Main.tile[x, y];
-				if (!tile.HasTile || tile.TileType != tileType)
+				bool match = tileType == Terraria.ID.TileID.Furnaces ? FurnaceTiles.Contains(tile.TileType) : tile.TileType == tileType;
+				if (!tile.HasTile || !match)
 					continue;
 				int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
 				if (d < best)

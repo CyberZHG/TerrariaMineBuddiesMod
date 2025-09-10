@@ -30,25 +30,48 @@ public sealed class StorageBuildTask : BotTask
 	const int MinBuddiesToDispatch = 6;
 	const int StationScanRadius = 90;
 
-	// Players set their crafting stations near the world spawn, while the base
-	// anchor sits ~30 tiles to one side, so look for stations around spawn (cached
-	// per tile type). The base chain is: stone →(furnace) gray brick →(by hand)
-	// stone platform / (work bench) gray brick wall.
+	// Players set their crafting stations near the world spawn, OR near the base anchor — which
+	// can sit a long way from spawn (seen 95 tiles out). Scanning only around spawn missed a
+	// furnace the player kept by the base, so the base could never make gray brick and never
+	// built. Scan around both the spawn and the base centre and take whichever station is nearest
+	// (cached per tile type). The base chain is: stone →(furnace) gray brick →(by hand) stone
+	// platform / (work bench) gray brick wall.
 	static readonly System.Collections.Generic.Dictionary<int, (Point? at, uint tick)> stationCache = new();
 
 	static Point? FindStation(int tileType)
 	{
 		if (stationCache.TryGetValue(tileType, out var cached) && Main.GameUpdateCount - cached.tick < 300)
 			return cached.at;
+		var baseCenter = StorageBase.Center.ToTileCoordinates();
+		Point? found = ScanForStation(tileType, Main.spawnTileX, Main.spawnTileY)
+			?? ScanForStation(tileType, baseCenter.X, baseCenter.Y);
+		stationCache[tileType] = (found, Main.GameUpdateCount);
+		return found;
+	}
+
+	// A plain Furnace and all its upgrades craft the same furnace recipes (gray brick from
+	// stone), so any of them counts when looking for "the furnace". A world past the early game
+	// usually has a Hellforge or an Adamantite/Titanium Forge instead of a basic Furnace, and
+	// matching only TileID.Furnaces left the base unable to find a furnace and never building.
+	static readonly System.Collections.Generic.HashSet<int> FurnaceTiles = new()
+	{
+		TileID.Furnaces, TileID.Hellforge, TileID.AdamantiteForge, TileID.LihzahrdFurnace
+	};
+
+	static bool Matches(int tileType, ushort found) =>
+		tileType == TileID.Furnaces ? FurnaceTiles.Contains(found) : found == tileType;
+
+	static Point? ScanForStation(int tileType, int cx, int cy)
+	{
 		Point? found = null;
-		int cx = Main.spawnTileX, cy = Main.spawnTileY, best = int.MaxValue;
+		int best = int.MaxValue;
 		for (int x = cx - StationScanRadius; x <= cx + StationScanRadius; x++)
 			for (int y = cy - StationScanRadius; y <= cy + StationScanRadius; y++)
 			{
 				if (!WorldGen.InWorld(x, y, 10))
 					continue;
 				var tile = Main.tile[x, y];
-				if (!tile.HasTile || tile.TileType != tileType)
+				if (!tile.HasTile || !Matches(tileType, tile.TileType))
 					continue;
 				int distance = (x - cx) * (x - cx) + (y - cy) * (y - cy);
 				if (distance < best)
@@ -57,7 +80,6 @@ public sealed class StorageBuildTask : BotTask
 					found = new Point(x, y);
 				}
 			}
-		stationCache[tileType] = (found, Main.GameUpdateCount);
 		return found;
 	}
 	const int StoneReserve = 80;
@@ -69,9 +91,9 @@ public sealed class StorageBuildTask : BotTask
 		if (StorageBase.IsComplete() && !StorageBase.NeedsExpansion())
 			return 0f;
 		if (FindStation(TileID.Furnaces) == null)
-			return Blocked($"no furnace within {StationScanRadius} tiles of world spawn — gray brick needs one");
+			return Blocked($"no furnace (or forge) within {StationScanRadius} tiles of spawn or base — gray brick needs one");
 		if (FindStation(TileID.WorkBenches) == null)
-			return Blocked($"no work bench within {StationScanRadius} tiles of world spawn — gray brick walls need one");
+			return Blocked($"no work bench within {StationScanRadius} tiles of spawn or base — gray brick walls need one");
 		// Grow the shelves here, not only in Tick: when the base is complete but packed full there is
 		// no claimable work, so Evaluate would score 0, the Tick would never run, and Expand() would
 		// never fire — the base could never grow and chests stayed jammed. Adding the new shelves up
