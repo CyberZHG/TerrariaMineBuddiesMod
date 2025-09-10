@@ -20,11 +20,25 @@ public enum SaveBinding
 
 public sealed class Bot
 {
+	// Nature / mineral / terrain / weather words, chosen to read as neutral — no gendered
+	// given names and nothing religious. Must comfortably exceed WorldBuddySettings
+	// MaxBuddiesTotal (108) so a maxed-out roster never has to fall back to an id-suffixed
+	// duplicate (see FreshName). Keep that invariant when editing this list.
 	static readonly string[] NamePool =
 	{
 		"Alder", "Briar", "Cobble", "Dusk", "Ember", "Flint", "Garnet", "Hollow", "Ivy", "Jasper",
 		"Kestrel", "Loam", "Moss", "Nettle", "Onyx", "Pike", "Quill", "Rowan", "Slate", "Thorn",
-		"Umber", "Vale", "Wren", "Yarrow", "Zinc", "Ash", "Birch", "Clay", "Drift", "Fern"
+		"Umber", "Vale", "Wren", "Yarrow", "Zinc", "Ash", "Birch", "Clay", "Drift", "Fern",
+		"Agate", "Aspen", "Basalt", "Bay", "Bluff", "Bog", "Bracken", "Bramble", "Burl", "Cedar",
+		"Chalk", "Cinder", "Cliff", "Clove", "Cobalt", "Copper", "Crag", "Dune", "Fen", "Flax",
+		"Fog", "Frost", "Gale", "Gorse", "Granite", "Gravel", "Grove", "Haze", "Heath", "Holt",
+		"Husk", "Iron", "Jet", "Kelp", "Knoll", "Larch", "Lark", "Ledge", "Lichen", "Lode",
+		"Marl", "Marsh", "Mica", "Mire", "Moor", "Nimbus", "Oak", "Peat", "Pebble", "Pine",
+		"Plume", "Pyrite", "Quartz", "Raft", "Reed", "Ridge", "Rime", "Rill", "Root", "Rush",
+		"Rust", "Sable", "Sand", "Scree", "Sedge", "Shale", "Shard", "Silt", "Sleet", "Snow",
+		"Sorrel", "Spar", "Sprig", "Spruce", "Stone", "Sumac", "Tansy", "Tarn", "Teasel", "Thaw",
+		"Thistle", "Till", "Timber", "Vetch", "Vine", "Welkin", "Wisp", "Yew", "Zephyr", "Brook",
+		"Cove", "Delta", "Fjord", "Mesa", "Shoal", "Spire", "Steppe", "Karst", "Wold", "Reef"
 	};
 
 	public Bot(int id, int factionId, string name, Personality personality, Player avatar)
