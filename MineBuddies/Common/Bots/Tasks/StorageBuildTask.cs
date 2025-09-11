@@ -600,7 +600,11 @@ public sealed class StorageBuildTask : BotTask
 		if (pick != null && Bot.Hands.CanReach(pick, target))
 			Bot.Hands.Dig(target);
 		else
-			Bot.Motor.MoveTo(target.ToWorldCoordinates(8f, 8f), 24f);
+			// Tunnel, don't just walk: in a fresh base the only stone is deep in the rock layer
+			// below the base, which cannot be reached on foot — walking to it left the builder
+			// stopped at the surface with stone=0 forever, so the base never bootstrapped. The
+			// builder is the sanctioned digger around the base, so it sinks a shaft to the stone.
+			TravelOrTunnel(target.ToWorldCoordinates(8f, 8f), 24f);
 	}
 
 	// Kind of the first shell piece (Block/Wall/Platform) still missing, skipping
