@@ -31,6 +31,11 @@ public sealed class BuddyOrders : ModSystem
 	public static bool NoPlace { get; private set; }
 	public static FollowSpacing Spacing { get; private set; } = FollowSpacing.Default;
 
+	// When the crew's spacing was last changed. FollowTask uses this to re-close buddies to the
+	// new distance at once (even those sitting inside the old hysteresis band), so picking Near
+	// visibly pulls everyone in instead of waiting for them to drift out and re-settle.
+	public static uint SpacingChangedAt { get; private set; }
+
 	public static OrderMode NextMode => (OrderMode)(((byte)Mode + 1) % 2);
 	public static FollowSpacing NextSpacing => (FollowSpacing)(((byte)Spacing + 1) % 3);
 
@@ -120,6 +125,8 @@ public sealed class BuddyOrders : ModSystem
 		Mode = mode;
 		NoDig = noDig;
 		NoPlace = noPlace;
+		if (spacing != Spacing)
+			SpacingChangedAt = Main.GameUpdateCount;
 		Spacing = spacing;
 	}
 

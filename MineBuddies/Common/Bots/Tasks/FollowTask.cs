@@ -38,6 +38,10 @@ public sealed class FollowTask : BotTask
 	const float MaxFollowScore = 100f;
 	const float EscalateTiles = 25f;
 	const float SlackTiles = 8f;
+	// After a spacing change, re-settle to the new distance within this window using only a tiny
+	// margin (so buddies already inside the old slack band still close to the new, tighter distance).
+	const uint SpacingResettleTicks = 300;
+	const float ResettleMargin = 1.5f;
 	// Once a buddy is behind by its follow distance plus this, catching up is treated as
 	// urgent: it interrupts the task-commitment window (MinimumCommitmentTicks) so a busy
 	// buddy drops mining/looting to follow at once, instead of finishing its current job
@@ -128,16 +132,21 @@ public sealed class FollowTask : BotTask
 		// idle, potter about — rather than huddling around the player. But a buddy stranded far
 		// off (scattered by a squad job, a flee, or a long trek) still regroups to the player
 		// when they are home, so a dead-and-respawned player isn't left with buddies all over
-		// the map that never come back. Exception: when the player has explicitly asked buddies
-		// to keep CLOSE (Near spacing), that overrides the home-potter behaviour — the whole point
-		// of Near is to pull buddies to the player's side, so they trail closely even at the base.
-		if (Systems.BuddyOrders.Spacing != Systems.FollowSpacing.Near && StorageBase.WithinHomeZone(owner.Center) && gap < RegroupRange)
+		// the map that never come back.
+		if (StorageBase.WithinHomeZone(owner.Center) && gap < RegroupRange)
 		{
 			catchingUp = false;
 			return 0f;
 		}
 		float keep = KeepDistance(owner);
-		if (!catchingUp && gap > keep + SlackTiles)
+		// Normally a buddy only sets off to close the gap once it has drifted a slack band past its
+		// follow distance (hysteresis, so it doesn't mirror every step). But right after the player
+		// changes the spacing (e.g. picks Near out in the field), re-settle at once: a buddy sitting
+		// inside the old band is now past the tighter distance, so pull it in immediately instead of
+		// waiting for it to drift — otherwise picking Near looked like nothing happened.
+		bool resettling = Main.GameUpdateCount - Systems.BuddyOrders.SpacingChangedAt < SpacingResettleTicks;
+		float band = resettling ? ResettleMargin : SlackTiles;
+		if (!catchingUp && gap > keep + band)
 			catchingUp = true;
 		if (!catchingUp)
 			return 0f;
