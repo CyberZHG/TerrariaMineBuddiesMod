@@ -85,11 +85,23 @@ public abstract class BotTask
 		return Vector2.Distance(Bot.Center, target) > 16f * 80f
 			&& Vector2.Distance(Bot.Faction.BaseFeet, target) + RecallGainTiles * 16f < Vector2.Distance(Bot.Center, target)
 			&& (Bot.Motor.HasNoRoute || Bot.Motor.IsStuck)
+			&& !AccompanyingOwnerAfield()
 			&& CarriesRecall(Avatar)
 			&& Main.GameUpdateCount - Bot.LastRecallAt >= RecallCooldownTicks
 			&& !Systems.SquadDirectives.Active
 			&& TryRecallToBase();
 	}
+
+	const float AccompanyRange = 16f * 140f;
+
+	// This buddy is out with its player (the player is nearby, not at home). It must NOT blink back
+	// to base for a chore and abandon them — it stays and the chore waits until the player goes home.
+	// A buddy with no owner, or far from its owner, is on its own and may recall as usual.
+	protected bool AccompanyingOwnerAfield() =>
+		Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers
+		&& Main.player[Bot.FollowPlayer] is { active: true } owner
+		&& !Building.StorageBase.WithinHomeZone(owner.Center)
+		&& Vector2.Distance(Bot.Center, owner.Center) < AccompanyRange;
 
 	const float RecallGainTiles = 40f;
 
