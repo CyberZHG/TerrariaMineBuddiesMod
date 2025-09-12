@@ -77,8 +77,19 @@ public sealed class StoreTask : ChestVisitTask
 
 	public override string NameKey => "Store";
 
+	// After a visit that shelved nothing (no category chest has room for what we carry — e.g. an
+	// unfinished base with only an ore shelf, which the ore-protection rule won't let other kinds
+	// spill onto), stand down from storing for a bit. Otherwise a full-bag buddy re-picks Store every
+	// tick and just opens the chest over and over (the endless chest sound) while never offloading —
+	// and, being higher priority than building, it also starves the build crew that would add the
+	// missing shelves. Yielding lets it build/do other work; it retries once the cooldown passes.
+	const uint StoreFutileCooldown = 300;
+	uint futileUntil;
+
 	public override float Evaluate()
 	{
+		if (Main.GameUpdateCount < futileUntil)
+			return 0f;
 		int used = Inventory.UsedSlots(Avatar);
 		if (!BaseStorage.HasRoom(Bot.Faction) && (used < FullishSlots || !Junk.StorageHasClutter(Bot, BaseStorage.Chests(Bot.Faction))))
 			return 0f;
@@ -154,11 +165,15 @@ public sealed class StoreTask : ChestVisitTask
 			// important) shelves first and leave the bottom ones alone, so the heavily used
 			// low rows — ore on the very bottom — stay clean and keep room for their own kind.
 			var ordered = reachable
-				// Never spill another kind onto the ore shelf (the heavily used bottom row the player
-				// watches) — ores still go there, everything else spills elsewhere or waits.
-				.Where(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category
-					|| BaseStorage.CategoryOfChest(Bot.Faction, candidate) != BuddyShelfCategory.Ores)
-				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0 : 1)
+				// Prefer the item's own shelf, then any other non-ore shelf, and only spill onto the
+				// ore shelf as a LAST resort. The ore shelf is the bottom row the player watches, so
+				// keep other kinds off it while anything else has room — but spilling there beats
+				// storing nothing: on an unfinished base whose only chest is the ore shelf, refusing it
+				// outright stranded every surplus, so full-bag buddies looped forever on Store (never
+				// freeing a slot to pick up stone and build the missing shelves). TidyStorageTask
+				// relocates whatever lands here once a proper shelf exists.
+				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0
+					: BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Ores ? 2 : 1)
 				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1)
 				.ThenBy(candidate => candidate.y);
 			foreach (var target in ordered)
@@ -176,6 +191,10 @@ public sealed class StoreTask : ChestVisitTask
 			}
 		}
 		BotDiagnostics.Log(Bot, $"stored {stored} items by category");
+		// Nothing fit anywhere reachable (an unfinished base with no shelf for what we carry): stand
+		// down from storing for a bit so we don't just reopen the chest forever and so the build crew
+		// can add the missing shelves. A store that shelved something clears the cooldown.
+		futileUntil = stored == 0 && Kit.ItemsToStore(Bot).Any() ? Main.GameUpdateCount + StoreFutileCooldown : 0;
 		Bot.FinishChoresAfterDeath();
 	}
 }
