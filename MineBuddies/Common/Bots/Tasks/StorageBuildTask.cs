@@ -29,6 +29,12 @@ public sealed class StorageBuildTask : BotTask
 	const float Score = 34f;
 	const int MinBuddiesToDispatch = 6;
 	const int StationScanRadius = 90;
+	// Beyond this (base centre → station) a station counts as a long trip, so the builder mines a
+	// batch of stone before each furnace run instead of shuttling per brick. The batch is modest
+	// (not the full StoneReserve) so a mine→craft→build cycle still completes promptly and the base
+	// visibly grows, rather than every builder spending minutes mining before laying anything.
+	const int FarStationTiles = 40;
+	const int FarFurnaceStoneBatch = 24;
 
 	// Players set their crafting stations near the world spawn, OR near the base anchor — which
 	// can sit a long way from spawn (seen 95 tiles out). Scanning only around spawn missed a
@@ -83,6 +89,20 @@ public sealed class StorageBuildTask : BotTask
 		return found;
 	}
 	const int StoneReserve = 80;
+	const uint BuilderStallTicks = 60 * 60; // no craft/placement for ~60s → the builder is stuck, yield
+	const uint BuilderYieldTicks = 45 * 60; // ~45s doing other things before retrying as a builder
+	static readonly System.Collections.Generic.Dictionary<int, uint> buildYieldUntil = new();
+	static readonly System.Collections.Generic.Dictionary<int, uint> lastProducedAt = new();
+
+	// Record a genuinely productive build action (crafted material or placed a piece). Mining stone
+	// alone is NOT productive — a builder that only ever mines but can never craft (because it can't
+	// reach the furnace) is exactly the stuck case we want to catch.
+	void RecordBuildProgress() => lastProducedAt[Bot.Id] = Main.GameUpdateCount;
+
+	// The builder has crafted/placed nothing for a long time → it can't advance (e.g. it can't
+	// reach the furnace/bench to craft), so yield instead of standing frozen on the job.
+	bool BuilderIsStuck() =>
+		Main.GameUpdateCount - lastProducedAt.GetValueOrDefault(Bot.Id, Main.GameUpdateCount) > BuilderStallTicks;
 
 	public override float Evaluate()
 	{
@@ -94,6 +114,20 @@ public sealed class StorageBuildTask : BotTask
 			return Blocked($"no furnace (or forge) within {StationScanRadius} tiles of spawn or base — gray brick needs one");
 		if (FindStation(TileID.WorkBenches) == null)
 			return Blocked($"no work bench within {StationScanRadius} tiles of spawn or base — gray brick walls need one");
+		// Don't let the crew stand frozen on a build it can't advance. If this builder makes no
+		// headway for a while — e.g. it can't actually reach the furnace/bench to craft (a station
+		// walled off or far across terrain), so it just shuttles with stone it can never turn into
+		// brick — it yields for a cooldown so the bots go do other useful things, then retries. If
+		// any builder IS placing pieces, the shared op count keeps rising, so productive crews never
+		// yield. (A furnace + work bench reachable by the base is the real fix for such a layout.)
+		if (Main.GameUpdateCount < buildYieldUntil.GetValueOrDefault(Bot.Id))
+			return 0f;
+		if (BuilderIsStuck())
+		{
+			buildYieldUntil[Bot.Id] = Main.GameUpdateCount + BuilderYieldTicks;
+			lastProducedAt[Bot.Id] = Main.GameUpdateCount; // reset the clock for the next attempt
+			return Blocked("builder made no headway (cannot reach a station to craft?) — yielding so the crew isn't frozen");
+		}
 		// Grow the shelves here, not only in Tick: when the base is complete but packed full there is
 		// no claimable work, so Evaluate would score 0, the Tick would never run, and Expand() would
 		// never fire — the base could never grow and chests stayed jammed. Adding the new shelves up
@@ -153,6 +187,9 @@ public sealed class StorageBuildTask : BotTask
 	{
 		base.Start();
 		StorageBase.JoinBuild(Bot.Id);
+		// Grace: give this builder the full stall window to produce its first piece (mine a batch,
+		// reach the station, craft) before the stuck-check can fire.
+		lastProducedAt[Bot.Id] = Main.GameUpdateCount;
 	}
 
 	public override void Stop()
@@ -343,10 +380,11 @@ public sealed class StorageBuildTask : BotTask
 			Bot.Hands.Chop(op.Tile);
 			return true;
 		}
-		// A torch (or a loose platform) squatting a block/platform spot keeps the piece
-		// from going down — dig that clutter out. Other framed tiles (containers, the
-		// frame itself) are left for the give-up logic, never destroyed.
-		bool clutter = tile.TileType is TileID.Torches or TileID.Platforms;
+		// A torch, a loose platform, or a decorative plant (a Sunflower or the like growing on the
+		// base's grass) squatting a block/platform spot keeps the piece from going down — dig that
+		// clutter out. Plants hold no items, so they are safe to clear; other framed tiles
+		// (containers, the frame itself) are left for the give-up logic, never destroyed.
+		bool clutter = tile.TileType is TileID.Torches or TileID.Platforms || IsClearablePlant(tile.TileType);
 		if (Main.tileFrameImportant[tile.TileType] && !clutter)
 			return false;
 		Bot.Hands.Dig(op.Tile);
@@ -381,7 +419,7 @@ public sealed class StorageBuildTask : BotTask
 				// legacy free sign sitting in the donation chest's column, which blocked the
 				// chest from ever going down. Interior chests never overlap a category sign,
 				// so this only clears a stray one; containers and the frame are left alone.
-				bool clutter = tile.TileType is TileID.Torches or TileID.Platforms or TileID.Signs;
+				bool clutter = tile.TileType is TileID.Torches or TileID.Platforms or TileID.Signs || IsClearablePlant(tile.TileType);
 				if (Main.tileFrameImportant[tile.TileType] && !clutter)
 					continue;
 				if (TileQuery.IsChoppableTree(tile.TileType))
@@ -392,6 +430,13 @@ public sealed class StorageBuildTask : BotTask
 			}
 		return false;
 	}
+
+	// Decorative plants that grow on the base's grass — a Sunflower, flowers, herbs, mushrooms —
+	// block a build spot but hold no items, so the builder digs them out instead of giving up on
+	// the piece. (A Sunflower on the floor row had stalled the build.)
+	static bool IsClearablePlant(int type) => type is
+		TileID.Sunflower or TileID.Plants or TileID.Plants2 or TileID.JunglePlants or TileID.JunglePlants2
+		or TileID.MushroomPlants or TileID.Seaweed or TileID.ImmatureHerbs or TileID.MatureHerbs or TileID.BloomingHerbs;
 
 	void Build(BuildOp op)
 	{
@@ -445,6 +490,7 @@ public sealed class StorageBuildTask : BotTask
 						if (StorageBase.IsSatisfied(op))
 						{
 							placeFailures.Remove(op.Tile);
+							RecordBuildProgress();
 							Sync(op.Tile);
 						}
 						return;
@@ -494,6 +540,7 @@ public sealed class StorageBuildTask : BotTask
 			return;
 		}
 		placeFailures.Remove(op.Tile);
+		RecordBuildProgress();
 		Sync(op.Tile);
 		if (op.Kind is BuildOpKind.Sign or BuildOpKind.FreeSign)
 			WriteSign(op);
@@ -577,11 +624,19 @@ public sealed class StorageBuildTask : BotTask
 
 		// Not at the station the next step needs: walk to it. Brick (furnace) comes
 		// before walls (bench), so a wall with no brick yet heads to the furnace.
-		if (needsBrick && brick < GrayBrickReserve && stone >= 2 && !atFurnace && FindStation(TileID.Furnaces) is Point furnace)
+		// When the furnace sits a long way from the base (the player keeps it by spawn while the
+		// base is far off), don't make the round trip for just 2 stone / 1 brick — that had the
+		// whole build crew shuttling ~70 tiles per brick and looking frozen. Mine a full batch
+		// first so one trip bulk-crafts many bricks; a nearby furnace still goes at the first 2.
+		if (needsBrick && brick < GrayBrickReserve && !atFurnace && FindStation(TileID.Furnaces) is Point furnace)
 		{
-			Detail = "heading to the furnace";
-			Bot.Motor.MoveTo(furnace.ToWorldCoordinates(8f, 8f), 24f);
-			return;
+			int tripStone = Vector2.Distance(furnace.ToWorldCoordinates(), StorageBase.Center) > FarStationTiles * 16f ? FarFurnaceStoneBatch : 2;
+			if (stone >= tripStone)
+			{
+				Detail = "heading to the furnace";
+				Bot.Motor.MoveTo(furnace.ToWorldCoordinates(8f, 8f), 24f);
+				return;
+			}
 		}
 		if (shell == BuildOpKind.Wall && brick > 0 && !atBench && FindStation(TileID.WorkBenches) is Point bench)
 		{
@@ -648,7 +703,10 @@ public sealed class StorageBuildTask : BotTask
 			any = true;
 		}
 		if (any)
+		{
 			Detail = $"crafting {resultType switch { ItemID.GrayBrick => "gray brick", ItemID.GrayBrickWall => "wall", ItemID.StonePlatform => "platform", _ => "materials" }}";
+			RecordBuildProgress();
+		}
 		return any;
 	}
 
