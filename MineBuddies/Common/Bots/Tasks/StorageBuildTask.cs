@@ -635,20 +635,38 @@ public sealed class StorageBuildTask : BotTask
 			if (stone >= tripStone)
 			{
 				Detail = "heading to the furnace";
-				Bot.Motor.MoveTo(furnace.ToWorldCoordinates(8f, 8f), 24f);
+				// Tunnel, not just walk: once the base has walls up but no door yet (buddies never hang
+				// doors — the player supplies them), a builder can be fenced off from the furnace and
+				// then never crafts brick, so the base stalls at the first storey. The builder is the
+				// sanctioned digger around the base, so it carves its way out to the station if it can't
+				// walk there.
+				TravelOrTunnel(furnace.ToWorldCoordinates(8f, 8f), 24f);
 				return;
 			}
 		}
 		if (shell == BuildOpKind.Wall && brick > 0 && !atBench && FindStation(TileID.WorkBenches) is Point bench)
 		{
 			Detail = "heading to the work bench";
-			Bot.Motor.MoveTo(bench.ToWorldCoordinates(8f, 8f), 24f);
+			TravelOrTunnel(bench.ToWorldCoordinates(8f, 8f), 24f);
 			return;
 		}
 
 		// Enough stone already (and brick, if this step needs it): nothing more to fetch.
 		if (stone >= StoneReserve && (!needsBrick || brick >= GrayBrickReserve))
 			return;
+		// Use donated / stored stone first. The player may have stocked plenty of stone in the base
+		// (they often donate it for exactly this), and the base chests are reachable from inside the
+		// base — so withdrawing beats sinking a deep shaft to the rock layer, which the builder cannot
+		// climb back out of (that trapped it underground and stalled the base at the first storey).
+		if (BaseStorage.ChestWith(Bot.Faction, ItemID.StoneBlock, Bot.Center) is Terraria.Chest stoneChest)
+		{
+			var chestTile = BaseStorage.TileOf(stoneChest);
+			if (Bot.Hands.CanReach(null, chestTile))
+				BaseStorage.Withdraw(Avatar, stoneChest, ItemID.StoneBlock, StoneReserve - stone);
+			else
+				TravelOrTunnel(chestTile.ToWorldCoordinates(16f, 16f), 24f);
+			return;
+		}
 		var excluded = new System.Collections.Generic.HashSet<Point>();
 		var ore = BotWorldSystem.KnowledgeOf(Bot.Faction).NearestKnown(Bot.CenterTile, StoneTiles, excluded, 4000);
 		var target = ore ?? StoneBelowBase();
@@ -656,11 +674,10 @@ public sealed class StorageBuildTask : BotTask
 		if (pick != null && Bot.Hands.CanReach(pick, target))
 			Bot.Hands.Dig(target);
 		else
-			// Tunnel, don't just walk: in a fresh base the only stone is deep in the rock layer
-			// below the base, which cannot be reached on foot — walking to it left the builder
-			// stopped at the surface with stone=0 forever, so the base never bootstrapped. The
-			// builder is the sanctioned digger around the base, so it sinks a shaft to the stone.
-			TravelOrTunnel(target.ToWorldCoordinates(8f, 8f), 24f);
+			// No stored or reachable stone: walk toward the nearest known stone (don't sink an
+			// inescapable deep shaft). If none is reachable the builder makes no headway and the
+			// stall-yield frees it for other work rather than leaving it stuck underground.
+			Bot.Motor.MoveTo(target.ToWorldCoordinates(8f, 8f), 24f);
 	}
 
 	// Kind of the first shell piece (Block/Wall/Platform) still missing, skipping
