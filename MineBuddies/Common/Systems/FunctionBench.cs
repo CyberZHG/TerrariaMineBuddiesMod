@@ -93,6 +93,7 @@ public sealed class FunctionBench : ModSystem
 			return;
 		}
 		caseIndex = cases.Length;
+		ReleaseStandInOwner();
 		HoldEveryone();
 		BotDiagnostics.LogWorld($"func bench done: {results.Count(r => r.EndsWith("PASS"))}/{results.Count} passed ({string.Join(", ", results)})");
 	}
@@ -100,6 +101,7 @@ public sealed class FunctionBench : ModSystem
 	void StartCase(int index)
 	{
 		caseIndex = index;
+		ReleaseStandInOwner();
 		HoldEveryone();
 		ResetCrew();
 		try
@@ -360,6 +362,8 @@ public sealed class FunctionBench : ModSystem
 		DonationDrainCase(),
 		TidyMisfiledCase(),
 		LuminitePreferenceCase(),
+		FollowWalksCase(),
+		FollowBlockedNoTeleportCase(),
 		SquadDigCase(),
 		SquadPlatformCase(),
 		SquadPlatformNoMaterialCase(),
@@ -654,6 +658,122 @@ public sealed class FunctionBench : ModSystem
 			return bad.Count == 0
 				? new Verdict(true, "all 4 styles craft only their own Luminite set")
 				: new Verdict(false, string.Join("; ", bad));
+		},
+	};
+
+	// --- follow (interface test with a stand-in owner) -----------------------
+
+	// A stand-in "player" the buddy can follow. On a headless server the real client slots are
+	// inactive, so we borrow slot 0: activate it at a position, point a buddy's FollowPlayer at it,
+	// and drive the actual FollowTask. Released before the next case.
+	Player standInOwner;
+	Bot followBot;
+	Vector2 lastFollowPos;
+	float maxFollowJump;
+	const float TeleportJumpTiles = 18f; // one-tick move beyond this is a teleport, not a walk
+
+	Player ActivateStandInOwner(int tileX, int floorTileY)
+	{
+		var owner = Main.player[0];
+		owner.active = true;
+		owner.dead = false;
+		owner.team = 0;
+		owner.statLife = owner.statLifeMax = 400;
+		owner.position = new Vector2(tileX * 16f + 8f - owner.width / 2f, floorTileY * 16f - owner.height);
+		owner.velocity = Vector2.Zero;
+		owner.SpawnX = owner.SpawnY = -1; // no bed → RespawnFeet falls back to world spawn, not here
+		standInOwner = owner;
+		return owner;
+	}
+
+	void ReleaseStandInOwner()
+	{
+		if (standInOwner == null)
+			return;
+		standInOwner.active = false;
+		standInOwner = null;
+		if (followBot != null)
+			followBot.FollowPlayer = -1;
+		followBot = null;
+	}
+
+	// A flat, cleared corridor out in the field (away from the home zone, where follow is active),
+	// with the owner at one end and the buddy ~36 tiles away at the other. The buddy must WALK to the
+	// owner's side and must never teleport to get there.
+	Case FollowWalksCase() => new()
+	{
+		Name = "FollowWalks",
+		TimeoutTicks = 25 * 60,
+		Setup = () =>
+		{
+			int fx = Main.spawnTileX + 240, fy = Main.spawnTileY;
+			ClearBox(fx - 6, fy - 6, fx + 44, fy);
+			FillSolid(fx - 6, fy + 1, fx + 44, fy + 1, TileID.GrayBrick);
+			var owner = ActivateStandInOwner(fx + 38, fy + 1);
+			followBot = Worker;
+			ClearBag(followBot);
+			followBot.FollowPlayer = 0;
+			PlaceAt(followBot, fx, fy + 1);
+			lastFollowPos = followBot.Center;
+			maxFollowJump = 0f;
+			Free(followBot);
+		},
+		Probe = _ =>
+		{
+			var bot = followBot;
+			if (bot == null || standInOwner == null)
+				return new Verdict(false, "no follow setup");
+			bot.FollowPlayer = 0;          // keep it pointed at the stand-in each tick
+			standInOwner.active = true;    // keep the owner alive
+			float jump = Vector2.Distance(bot.Center, lastFollowPos) / 16f;
+			maxFollowJump = Math.Max(maxFollowJump, jump);
+			lastFollowPos = bot.Center;
+			if (maxFollowJump > TeleportJumpTiles)
+				return new Verdict(false, $"teleported ({maxFollowJump:0} tiles in one tick) instead of walking");
+			float gap = Vector2.Distance(bot.Center, standInOwner.Center) / 16f;
+			if (gap <= 16f)
+				return new Verdict(true, $"walked to the owner (gap {gap:0}t, max step {maxFollowJump:0.0}t, no teleport)");
+			return null;
+		},
+	};
+
+	// The owner is close by but walled off (no route). The buddy must NOT teleport to reposition —
+	// it may try to path/dig, but it must never blink across the gap.
+	Case FollowBlockedNoTeleportCase() => new()
+	{
+		Name = "FollowBlockedNoTeleport",
+		TimeoutTicks = 12 * 60,
+		Setup = () =>
+		{
+			int fx = Main.spawnTileX + 240, fy = Main.spawnTileY;
+			// Two small sealed pockets side by side with a solid wall between them: owner in one,
+			// buddy in the other, close together but with no path from one to the other.
+			SealedRoom(fx - 3, fy - 4, fx - 1, fy);
+			SealedRoom(fx + 1, fy - 4, fx + 3, fy);
+			var owner = ActivateStandInOwner(fx + 2, fy);
+			followBot = Worker;
+			ClearBag(followBot);
+			followBot.FollowPlayer = 0;
+			PlaceAt(followBot, fx - 2, fy);
+			lastFollowPos = followBot.Center;
+			maxFollowJump = 0f;
+			Free(followBot);
+		},
+		Probe = elapsed =>
+		{
+			var bot = followBot;
+			if (bot == null || standInOwner == null)
+				return new Verdict(false, "no follow setup");
+			bot.FollowPlayer = 0;
+			standInOwner.active = true;
+			float jump = Vector2.Distance(bot.Center, lastFollowPos) / 16f;
+			maxFollowJump = Math.Max(maxFollowJump, jump);
+			lastFollowPos = bot.Center;
+			if (maxFollowJump > TeleportJumpTiles)
+				return new Verdict(false, $"teleported ({maxFollowJump:0} tiles) to the walled-off owner instead of staying put");
+			if (elapsed >= 11 * 60)
+				return new Verdict(true, $"stayed put / didn't teleport to the unreachable owner (max step {maxFollowJump:0.0}t)");
+			return null;
 		},
 	};
 
