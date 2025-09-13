@@ -11,7 +11,14 @@ public static class Bags
 	public static void OpenOneAtHome(Bot bot)
 	{
 		var tile = bot.CenterTile;
-		if (bot.Faction.Settlement?.StructureWithInterior(tile.X, tile.Y) == null)
+		// Open bags once the buddy is home: inside a finished base room, OR just within the storage
+		// base / home zone. The looser home check matters while the base is still being built (no
+		// enclosed room yet) — otherwise boss bags the buddy earned pile up unopened in its bag and
+		// help jam it. Being home at all is enough; it doesn't need a completed interior.
+		bool home = bot.Faction.Settlement?.StructureWithInterior(tile.X, tile.Y) != null
+			|| Building.StorageBase.Contains(tile.X, tile.Y)
+			|| Building.StorageBase.WithinHomeZone(bot.Center);
+		if (!home)
 			return;
 		var avatar = bot.Avatar;
 		foreach (var item in Inventory.Items(avatar))
