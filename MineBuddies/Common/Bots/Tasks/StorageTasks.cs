@@ -84,7 +84,10 @@ public sealed class StoreTask : ChestVisitTask
 	// and, being higher priority than building, it also starves the build crew that would add the
 	// missing shelves. Yielding lets it build/do other work; it retries once the cooldown passes.
 	const uint StoreFutileCooldown = 300;
+	const int DropAfterFutileStores = 2; // this many visits that shelved nothing → start ditching surplus
+	const int DropBatchPerVisit = 6;     // how many junk stacks to dump on the ground each time
 	uint futileUntil;
+	int futileStreak;
 
 	public override float Evaluate()
 	{
@@ -194,7 +197,21 @@ public sealed class StoreTask : ChestVisitTask
 		// Nothing fit anywhere reachable (an unfinished base with no shelf for what we carry): stand
 		// down from storing for a bit so we don't just reopen the chest forever and so the build crew
 		// can add the missing shelves. A store that shelved something clears the cooldown.
-		futileUntil = stored == 0 && Kit.ItemsToStore(Bot).Any() ? Main.GameUpdateCount + StoreFutileCooldown : 0;
+		if (stored == 0 && Kit.ItemsToStore(Bot).Any())
+		{
+			futileUntil = Main.GameUpdateCount + StoreFutileCooldown;
+			// After a couple of visits that offloaded nothing, there is genuinely nowhere to put this
+			// surplus (the base isn't built out, its shelves can't take it, and expansion is blocked).
+			// Rather than keep a full bag forever and freeze, ditch the junkiest surplus on the ground
+			// so the bag frees up and the buddy can get back to building/working.
+			if (++futileStreak >= DropAfterFutileStores)
+				Junk.DropUnstorableSurplus(Bot, DropBatchPerVisit);
+		}
+		else
+		{
+			futileUntil = 0;
+			futileStreak = 0;
+		}
 		Bot.FinishChoresAfterDeath();
 	}
 }

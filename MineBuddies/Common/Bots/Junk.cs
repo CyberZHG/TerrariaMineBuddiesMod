@@ -64,18 +64,67 @@ public static class Junk
 	public static bool IsAbandoned(int index) =>
 		abandoned.TryGetValue(index, out var drop) && Main.item[index].type == drop.type && Main.GameUpdateCount - drop.at < AbandonedTicks;
 
-	static void DropHardestToUse(Bot bot)
+	static void DropHardestToUse(Bot bot) => DropOneSurplus(bot);
+
+	// Drop up to `maxDrops` of the least-useful surplus items on the ground. Used as the last-resort
+	// escape when a buddy cannot offload its bag at all — the base is unfinished / its shelves can't
+	// take what the buddy carries — so it would otherwise loop forever on Store with a full bag,
+	// never freeing a slot to build the missing shelves. Dropping the junkiest surplus frees the bag
+	// so the buddy can get back to work. Returns how many it dropped.
+	public static int DropUnstorableSurplus(Bot bot, int maxDrops)
 	{
-		// Never ditch the only hammer or a storage chest when the bag is full — a bot that
-		// drops its chests never builds storage, and it just re-crafts a wooden hammer.
+		int dropped = 0;
+		for (int i = 0; i < maxDrops && DropOneSurplus(bot); i++)
+			dropped++;
+		return dropped;
+	}
+
+	const int JammedFullSlots = 40; // stays fullish near base this long without truly draining = jammed
+	const uint JammedFullTicks = 40 * 60;
+	const float JammedNearBase = 16f * 70f;
+	const int JammedDropBatch = 6;
+	static readonly Dictionary<int, uint> bagFullSince = new();
+
+	// Last resort for a buddy stuck at base unable to offload (an unfinished base whose shelves can't
+	// take what it carries, or a chest it can't reach): if its bag stays jammed full near the base for
+	// a long stretch without shrinking, ditch the junkiest surplus on the ground so it frees up and
+	// can get back to building/working instead of standing forever with a full bag. A bag that keeps
+	// draining normally never triggers this (the timer resets whenever it drops below the threshold).
+	public static void DropIfBagJammedFull(Bot bot)
+	{
+		int used = Inventory.UsedSlots(bot.Avatar);
+		bool nearBase = bot.Npc != null && Microsoft.Xna.Framework.Vector2.Distance(bot.Center, bot.Faction.BaseCenter) < JammedNearBase;
+		if (used < JammedFullSlots || !nearBase)
+		{
+			bagFullSince.Remove(bot.Id);
+			return;
+		}
+		if (!bagFullSince.TryGetValue(bot.Id, out uint since))
+		{
+			bagFullSince[bot.Id] = Main.GameUpdateCount;
+			return;
+		}
+		if (Main.GameUpdateCount - since <= JammedFullTicks)
+			return;
+		DropUnstorableSurplus(bot, JammedDropBatch);
+		// Restart the clock whether or not anything was droppable, so we re-check once per window
+		// rather than every tick (nothing droppable = all that's left is worth keeping).
+		bagFullSince[bot.Id] = Main.GameUpdateCount;
+	}
+
+	// Drops the single least-useful surplus item (never the only hammer or a storage chest — a bot
+	// that drops its chests never builds storage, and it just re-crafts a wooden hammer). Returns
+	// true if it dropped something.
+	static bool DropOneSurplus(Bot bot)
+	{
 		var hammer = bot.Hands.BestHammer;
 		var victim = Kit.ItemsToStore(bot)
-			.Where(item => item != hammer && !IsStorageContainer(item) && !IsBossSummon(item) && !CraftingBlocks.Contains(item.type) && !BotHands.IsBattlePotion(item.type) && !(item.potion && item.healLife > 0) && item.fishingPole <= 0 && !bot.Brain.PlannedItemTypes.Contains(item.type) && !DyeTaste.IsFavorite(bot.Faction, item))
+			.Where(item => item != hammer && !IsStorageContainer(item) && !IsBossSummon(item) && !CraftingBlocks.Contains(item.type) && !BotHands.IsBattlePotion(item.type) && !(item.potion && item.healLife > 0) && item.fishingPole <= 0 && !bot.Brain.PlannedItemTypes.Contains(item.type) && !DyeTaste.IsFavorite(bot.Faction, item) && SafeToDrop(item))
 			.OrderBy(Usefulness)
 			.ThenBy(item => (long)item.value * item.stack)
 			.FirstOrDefault();
 		if (victim == null)
-			return;
+			return false;
 		string name = victim.Name;
 		int stack = victim.stack;
 		int index = Item.NewItem(bot.Avatar.GetSource_DropAsItem(), bot.Center, victim.type, stack, prefixGiven: victim.prefix);
@@ -83,8 +132,23 @@ public static class Junk
 		if (abandoned.Count > 400)
 			abandoned.Clear();
 		abandoned[index] = (Main.item[index].type, Main.GameUpdateCount);
-		BotDiagnostics.Log(bot, $"dropped {name} x{stack} on the ground (inventory and storage full)");
+		BotDiagnostics.Log(bot, $"dropped {name} x{stack} on the ground (cannot store it)");
+		return true;
 	}
+
+	// Only genuine worthless junk may be ditched on the ground: common (white) rarity, low value,
+	// not gear/accessory/pet/material, and either cheap clutter, a grass seed, cobweb/gel, or a plain
+	// natural block (dirt/mud/sand/clay/snow...). Keeps everything the player would miss — relics,
+	// trophies, dyes, weapons, armour, accessories, bars, ore — and keeps Stone (the base's own build
+	// material) rather than throwing it away. So a jammed buddy sheds its dirt-and-gel ballast to free
+	// up, while valuables stay in the bag until a shelf exists to hold them.
+	static bool SafeToDrop(Item item) =>
+		item.rare <= ItemRarityID.White
+		&& item.value < 1000
+		&& item.damage <= 0 && item.pick <= 0 && item.axe <= 0 && item.hammer <= 0
+		&& item.headSlot < 0 && item.bodySlot < 0 && item.legSlot < 0 && !item.accessory && item.buffType <= 0
+		&& (IsCheapClutter(item) || IsGrassSeed(item) || item.type is ItemID.Cobweb or ItemID.Gel
+			|| (IsNaturalBlock(item) && item.type != ItemID.StoneBlock));
 
 	static bool IsStorageContainer(Item item) => item.createTile >= 0 && TileID.Sets.BasicChest[item.createTile];
 

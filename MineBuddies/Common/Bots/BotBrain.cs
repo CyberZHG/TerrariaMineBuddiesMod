@@ -231,6 +231,7 @@ public sealed class BotBrain
 		{
 			Junk.TrashExcessIfCrowded(bot);
 			Junk.SellOutgrownLoot(bot);
+			Junk.DropIfBagJammedFull(bot);
 		}
 		using (Probes.Measure("Torch"))
 		{
