@@ -178,7 +178,8 @@ public sealed class StoreTask : ChestVisitTask
 				.OrderBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == category ? 0
 					: BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Ores ? 2 : 1)
 				.ThenBy(candidate => BaseStorage.CategoryOfChest(Bot.Faction, candidate) == BuddyShelfCategory.Misc ? 0 : 1)
-				.ThenBy(candidate => candidate.y);
+				.ThenBy(candidate => candidate.y)
+				.ThenBy(BaseStorage.FillKey); // within a row, pack from the entrance (anchor) side first
 			foreach (var target in ordered)
 			{
 				int before = item.stack;

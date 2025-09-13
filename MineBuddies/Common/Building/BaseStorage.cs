@@ -97,14 +97,23 @@ public static class BaseStorage
 
 	public static Chest ChestWithRoom(Faction faction, Vector2 near) => Chests(faction)
 		.Where(chest => chest.item.Any(item => item == null || item.IsAir))
-		.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
+		.OrderBy(FillKey)
+		.ThenBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
 		.FirstOrDefault();
 
-	// The nearest chest with room whose shelf category is one the bot is carrying, so a
-	// store trip heads to the right row instead of the nearest chest regardless of kind.
+	// Fill each shelf row from the entrance (anchor) side first, so a row packs neatly instead of
+	// filling at whichever chest a buddy happens to be nearest. The base is built to one side of the
+	// anchor, so the chest nearest the anchor is on the far side of the row: a base built to the LEFT
+	// of spawn fills its RIGHTMOST chest first, one built to the right fills its leftmost first.
+	// (Lower key sorts first; chests in a row share a y and differ only in x.)
+	public static int FillKey(Chest chest) => Systems.BotWorldSystem.StorageSide < 0 ? -chest.x : chest.x;
+
+	// The chest with room whose shelf category is one the bot is carrying, picked by the row fill
+	// order (entrance side first) so a store trip heads to the right row and packs it from the end.
 	public static Chest ChestWithRoomFor(Faction faction, ISet<BuddyShelfCategory> categories, Vector2 near) => Chests(faction)
 		.Where(chest => chest.item.Any(item => item == null || item.IsAir) && categories.Contains(CategoryOfChest(faction, chest)))
-		.OrderBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
+		.OrderBy(FillKey)
+		.ThenBy(chest => Vector2.DistanceSquared(near, TileOf(chest).ToWorldCoordinates()))
 		.FirstOrDefault();
 
 	// The player may drop items straight into the base's shelves, landing in the wrong
