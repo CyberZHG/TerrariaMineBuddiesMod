@@ -219,10 +219,13 @@ public sealed class StorageBuildTask : BotTask
 
 	public override void Tick()
 	{
-		// The builder is the sanctioned exception around spawn: it may dig (clearing
-		// the footprint, sinking a stone shaft). It builds storey by storey standing
-		// on what it has placed, so it never needs — and never leaves — scaffolding.
+		// The builder is the sanctioned exception around spawn: it may dig (clearing the footprint,
+		// sinking a stone shaft) and scaffold. Scaffolding on the surface matters for reaching a
+		// furnace/bench the player left out in the field across a dip or step — without it the builder
+		// walked to the edge of the dip and bounced there forever, never crafting, so the base stalled.
+		// (Placement is still separately forbidden while fetching stone, so it won't litter the camp.)
 		Bot.Motor.DiggingAllowed = true;
+		Bot.Motor.ScaffoldingAllowed = true;
 		Bot.Motor.ExemptFromSpawnGuard = true;
 		StorageBase.JoinBuild(Bot.Id);
 		if (StorageBase.NeedsExpansion())
@@ -635,11 +638,13 @@ public sealed class StorageBuildTask : BotTask
 			if (stone >= tripStone)
 			{
 				Detail = "heading to the furnace";
-				// Tunnel, not just walk: once the base has walls up but no door yet (buddies never hang
-				// doors — the player supplies them), a builder can be fenced off from the furnace and
-				// then never crafts brick, so the base stalls at the first storey. The builder is the
-				// sanctioned digger around the base, so it carves its way out to the station if it can't
-				// walk there.
+				// Tunnel AND scaffold, not just walk: once the base has walls up but no door yet
+				// (buddies never hang doors — the player supplies them), a builder can be fenced off
+				// from the furnace and then never crafts brick, so the base stalls at the first storey.
+				// The builder is the sanctioned digger around the base, so it carves/bridges its way out
+				// to the station — placement is re-allowed here (overriding the stone-fetch ban) so the
+				// tunnel can climb and cross gaps instead of dead-ending at a wall it can't scale.
+				Bot.Motor.PlacementForbidden = false;
 				TravelOrTunnel(furnace.ToWorldCoordinates(8f, 8f), 24f);
 				return;
 			}
@@ -647,6 +652,7 @@ public sealed class StorageBuildTask : BotTask
 		if (shell == BuildOpKind.Wall && brick > 0 && !atBench && FindStation(TileID.WorkBenches) is Point bench)
 		{
 			Detail = "heading to the work bench";
+			Bot.Motor.PlacementForbidden = false;
 			TravelOrTunnel(bench.ToWorldCoordinates(8f, 8f), 24f);
 			return;
 		}

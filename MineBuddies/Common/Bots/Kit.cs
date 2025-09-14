@@ -59,6 +59,7 @@ public static class Kit
 				|| plannedTypes.Contains(item.type) // the ACTIVE craft's chain materials — keep so there's no store/withdraw churn
 				|| item.type == ItemID.TeleportationPotion
 				|| item.type == ItemID.TempleKey
+				|| ItemID.Sets.OpenableBag[item.type] // keep boss/other bags so the buddy OPENS them at home, not shelve them unopened
 				|| Tasks.BotTask.IsRecall(item)
 				|| bridgeKit && BridgeKitGoal.IsKitItem(item) // an active bridge-kit gather
 				|| WithinReserve(item, keptByReserve) // rope / platform / torch reserve
