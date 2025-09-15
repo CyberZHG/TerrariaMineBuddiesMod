@@ -181,9 +181,13 @@ public sealed class SquadDirectives : ModSystem
 		// A rope run looks ahead so buddies clear the channel (and spread out) while one strings
 		// the rope; native placement keeps the rope itself in order (an unanchored tile just fails).
 		SquadKind.RopeRun => 6,
-		// Dig/platform runs look ahead by nothing: buddies stay on the current slice so spare hands
-		// gang up on a stubborn block there (via the unclaimed→any claim fallback) instead of
-		// skipping ahead and leaving the frontier stuck on one slow tile.
+		// A straight dig-to-edge tunnel can be worked out of order, so look well ahead: the whole crew
+		// spreads along the lane and digs in parallel instead of a couple of buddies crowding the single
+		// frontier slice while the rest stand idle (the player wants everyone digging).
+		SquadKind.DigToEdge => 10,
+		// Dig-to-cavity must not pre-dig the slices the cavity check inspects, and a platform run must lay
+		// planks in order (a plank can't hang in mid-air), so those stay on the current slice; spare hands
+		// gang up on it via the unclaimed->any claim fallback.
 		_ => 0
 	};
 
