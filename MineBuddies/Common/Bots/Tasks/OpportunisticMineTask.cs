@@ -12,6 +12,11 @@ namespace MineBuddies.Common.Bots.Tasks;
 public sealed class OpportunisticMineTask : BotTask
 {
 	const int ScanRadius = 8;
+	// When the player is nearby in the field, a buddy should get stuck into the mining around them
+	// rather than hang back at follow distance — so it scans a wider area for ore (still within the
+	// follow roam, so it doesn't get yanked back) and digs in instead of idling by the player's side.
+	const int SupervisedScanRadius = 16;
+	const float OwnerNearRange = 16f * 45f;
 	const int MaxDescent = 5;
 	const int GraveReach = 40;
 
@@ -112,9 +117,10 @@ public sealed class OpportunisticMineTask : BotTask
 		}
 		Point? best = null;
 		int bestDistance = int.MaxValue;
-		for (int x = here.X - ScanRadius; x <= here.X + ScanRadius; x++)
+		int radius = OwnerNearby() ? SupervisedScanRadius : ScanRadius;
+		for (int x = here.X - radius; x <= here.X + radius; x++)
 		{
-			for (int y = here.Y - ScanRadius; y <= here.Y + ScanRadius; y++)
+			for (int y = here.Y - radius; y <= here.Y + radius; y++)
 			{
 				if (!WorldGen.InWorld(x, y, 5) || !Worthwhile(x, y, power, tier))
 					continue;
@@ -135,6 +141,11 @@ public sealed class OpportunisticMineTask : BotTask
 		int reach = Main.tile[tile.X, tile.Y].TileType == TileID.Tombstones ? GraveReach : ScanRadius * 2;
 		return System.Math.Abs(tile.X - Bot.CenterTile.X) <= reach && System.Math.Abs(tile.Y - Bot.CenterTile.Y) <= reach;
 	}
+
+	bool OwnerNearby() =>
+		Bot.FollowPlayer >= 0 && Bot.FollowPlayer < Main.maxPlayers
+		&& Main.player[Bot.FollowPlayer] is { active: true, dead: false } owner
+		&& Microsoft.Xna.Framework.Vector2.Distance(Bot.Center, owner.Center) < OwnerNearRange;
 
 	int PickPower() => Bot.Hands.BestPickaxe?.pick ?? 0;
 
