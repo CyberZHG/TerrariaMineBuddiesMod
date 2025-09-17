@@ -47,11 +47,15 @@ public sealed class StorageBuildTask : BotTask
 
 	static Point? FindStation(int tileType)
 	{
-		if (stationCache.TryGetValue(tileType, out var cached) && Main.GameUpdateCount - cached.tick < 300)
+		if (stationCache.TryGetValue(tileType, out var cached) && Main.GameUpdateCount - cached.tick < 120)
 			return cached.at;
+		// Prefer the station NEAREST THE BASE (that's where the builder works), scanning around the
+		// base first and only falling back to spawn if there is none by the base — so a furnace the
+		// player keeps right by the base wins over a farther one near spawn, and it re-scans often
+		// enough (every 120 ticks) to follow a furnace the player moves.
 		var baseCenter = StorageBase.Center.ToTileCoordinates();
-		Point? found = ScanForStation(tileType, Main.spawnTileX, Main.spawnTileY)
-			?? ScanForStation(tileType, baseCenter.X, baseCenter.Y);
+		Point? found = ScanForStation(tileType, baseCenter.X, baseCenter.Y)
+			?? ScanForStation(tileType, Main.spawnTileX, Main.spawnTileY);
 		stationCache[tileType] = (found, Main.GameUpdateCount);
 		return found;
 	}
