@@ -8,6 +8,10 @@ namespace MineBuddies.Common.Bots;
 
 public static class Bags
 {
+	// Set while a buddy is opening a bag, so BagLootToInventory can send the loot straight into its
+	// bag instead of letting it drop on the ground for it to then scoop up.
+	public static Bot OpeningFor { get; private set; }
+
 	public static void OpenOneAtHome(Bot bot)
 	{
 		var tile = bot.CenterTile;
@@ -26,7 +30,9 @@ public static class Bags
 			if (!ItemID.Sets.OpenableBag[item.type] || !CanOpen(avatar, item))
 				continue;
 			string name = item.Name;
-			Open(avatar, item);
+			OpeningFor = bot;
+			try { Open(avatar, item); }
+			finally { OpeningFor = null; }
 			BotDiagnostics.Log(bot, $"opened {name}");
 			return;
 		}
@@ -71,5 +77,23 @@ public static class Bags
 		if (ItemLoader.ConsumeItem(item, avatar))
 			Inventory.ConsumeOne(avatar, item);
 		SoundEngine.PlaySound(SoundID.Grab, avatar.Center);
+	}
+}
+
+// While a buddy opens a bag, its loot spawns in the world; route it straight into the buddy's bag so
+// it isn't flung on the ground first (and then maybe lost/scattered). Anything that doesn't fit is
+// left on the ground as a normal drop.
+public sealed class BagLootToInventory : GlobalItem
+{
+	public override void OnSpawn(Item item, Terraria.DataStructures.IEntitySource source)
+	{
+		var bot = Bags.OpeningFor;
+		if (bot?.Avatar == null || item.IsAir)
+			return;
+		var leftover = Inventory.Add(bot.Avatar, item.Clone());
+		if (leftover.IsAir)
+			item.TurnToAir();      // fully taken into the bag → remove the ground drop
+		else
+			item.stack = leftover.stack; // bag full for this type → leave the remainder on the ground
 	}
 }
