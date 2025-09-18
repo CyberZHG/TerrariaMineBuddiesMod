@@ -229,6 +229,18 @@ public static class Kit
 			types.Add(materials.BlockItem);
 			types.Add(materials.WallItem);
 		}
+		// A storage-base builder carries its own shell materials (stone it mines/withdraws, and the
+		// gray brick / brick wall it crafts from it). Keep them so it doesn't re-shelve the stone the
+		// instant it steps near the base — that churn (withdraw stone -> store stone -> walk to the
+		// furnace empty -> can't craft -> repeat) left the base stuck with greyBrick=0 forever. Gate on
+		// the bot ACTIVELY building right now (not the sticky builder flag), so a buddy re-filing a
+		// misplaced stone block on a tidy run still shelves it instead of hoarding it.
+		if (bot.Brain.Current is Tasks.StorageBuildTask)
+		{
+			types.Add(ItemID.StoneBlock);
+			types.Add(ItemID.GrayBrick);
+			types.Add(ItemID.GrayBrickWall);
+		}
 		return types;
 	}
 }
