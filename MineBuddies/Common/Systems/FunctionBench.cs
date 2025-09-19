@@ -793,17 +793,27 @@ public sealed class FunctionBench : ModSystem
 			var o = DigOrigin;
 			// A sealed room so the one freed buddy can't wander off looting — its only reachable
 			// work is the dig face, and the dig lane is a dirt wall to the right of its start.
-			SealedRoom(o.X - 4, o.Y - 3, o.X + 16, o.Y);
-			FillSolid(o.X + 1, o.Y - 2, o.X + 15, o.Y, TileID.Dirt);
-			var bot = Worker;
-			PlaceAt(bot, o.X, o.Y + 1); // feet at the origin row, standing on the floor below it
-			Add(bot, ItemID.CopperPickaxe, 1);
-			Free(bot);
+			SealedRoom(o.X - 10, o.Y - 3, o.X + 60, o.Y);
+			FillSolid(o.X + 1, o.Y - 2, o.X + 59, o.Y, TileID.Dirt);
+			int slot = 0;
+			foreach (var crewBot in Crew)
+			{
+				PlaceAt(crewBot, o.X - slot % 8, o.Y + 1);
+				Add(crewBot, ItemID.CopperPickaxe, 1);
+				Free(crewBot);
+				slot++;
+			}
 			SquadDirectives.Request(SquadKind.DigToEdge, SquadDir.Right, o.X, o.Y);
 		},
 		Probe = _ =>
 		{
 			var o = DigOrigin;
+			if (Trace)
+			{
+				int faceX = o.X + SquadDirectives.Frontier;
+				foreach (var crewBot in Crew)
+					BotDiagnostics.Log(crewBot, $"SQUADDIG frontier={SquadDirectives.Frontier} task={crewBot.Brain.Current?.NameKey} at={crewBot.CenterTile} dxFace={System.Math.Abs(crewBot.CenterTile.X - faceX)}t");
+			}
 			int cleared = Enumerable.Range(1, 10).Count(k => !Solid(o.X + k, o.Y));
 			return cleared >= 3 ? new Verdict(true, $"tunnelled {cleared}/10 columns (frontier {SquadDirectives.Frontier})") : (Verdict?)null;
 		},

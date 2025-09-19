@@ -65,6 +65,14 @@ public sealed class SquadDirectiveTask : BotTask
 			return 0f;
 		}
 		restocking = false;
+		// A dig corridor is single-file: a 2-wide buddy can't squeeze past the one already at the face,
+		// so only a couple can ever reach it. If more are committed, the extras just jam the tunnel
+		// mouth and get shoved into a stuck-escape (the "some run far, some stand still" the player
+		// sees). So only the few nearest the face dig; everyone else yields to follow and waits clear.
+		// Platform/rope runs spread along the window (several planks/rope cells open at once), so those
+		// aren't capped.
+		if ((SquadDirectives.Kind is SquadKind.DigToEdge or SquadKind.DigToCavity) && OverFaceCapacity())
+			return IdleScore;
 		// Yield the job (drop below the follow cap) when this buddy has made no headway on it for a
 		// while — it can't reach the frontier (stranded across open air, or on a rope) or there is
 		// nothing left for it to do — so it frees up to follow the player / get back to base upkeep
@@ -83,7 +91,26 @@ public sealed class SquadDirectiveTask : BotTask
 
 	const float IdleScore = 20f; // below FollowTask's SquadFollowCap, so a stuck/idle buddy follows
 	const uint IdleYieldTicks = 180; // ~3s of no headway before giving the job up
+	const int DigFaceCapacity = 2; // how many buddies can usefully crowd a single-file dig face
 	uint lastWorkedAt;
+
+	// True when at least DigFaceCapacity other buddies are already working the dig and sit closer to
+	// the face than this one — so this buddy would only be queued behind them with nothing to reach.
+	bool OverFaceCapacity()
+	{
+		var faceTile = SquadDirectives.WorkAt(SquadDirectives.Frontier).First().tile;
+		var face = SquadDirectives.WorkCenter(faceTile);
+		float myD = Vector2.DistanceSquared(Bot.Center, face);
+		int closer = 0;
+		foreach (var other in BotWorldSystem.Bots)
+		{
+			if (!other.IsAlive || other.Id == Bot.Id || other.Brain.Current is not SquadDirectiveTask)
+				continue;
+			if (Vector2.DistanceSquared(other.Center, face) < myD && ++closer >= DigFaceCapacity)
+				return true;
+		}
+		return false;
+	}
 
 	bool OutOfBuildMaterial() => SquadDirectives.Kind switch
 	{
