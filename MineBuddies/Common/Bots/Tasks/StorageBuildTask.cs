@@ -113,6 +113,7 @@ public sealed class StorageBuildTask : BotTask
 	{
 		if (Bot.Npc == null)
 			return 0f;
+		StorageDebug();
 		if (StorageBase.IsComplete() && !StorageBase.NeedsExpansion())
 			return 0f;
 		if (FindStation(TileID.Furnaces) == null)
@@ -155,6 +156,25 @@ public sealed class StorageBuildTask : BotTask
 		if (!HasClaimableWork())
 			return 0f;
 		return Score;
+	}
+
+	uint lastStorageLog;
+
+	// Periodic per-buddy snapshot (only when DebugLogging is on) of why the base is / isn't building:
+	// every gate Evaluate checks, so a base that "won't build at all" is explained in the log. Turn on
+	// Mine Buddies > DebugLogging and read tModLoader's client.log (single-player) / server.log.
+	void StorageDebug()
+	{
+		if (!BotDiagnostics.Enabled || Main.GameUpdateCount - lastStorageLog < 120)
+			return;
+		lastStorageLog = Main.GameUpdateCount;
+		var next = StorageBase.Operations().FirstOrDefault(op => !StorageBase.IsSatisfied(op) && !GivenUp(op));
+		string builders = string.Join(",", StorageBase.Builders);
+		BotDiagnostics.Log(Bot, $"BUILD complete={StorageBase.IsComplete()} needExpand={StorageBase.NeedsExpansion()} " +
+			$"furnace={FindStation(TileID.Furnaces)} bench={FindStation(TileID.WorkBenches)} playerHome={StorageBase.PlayerAtHome()} " +
+			$"squadActive={Systems.SquadDirectives.Active} yieldUntil={buildYieldUntil.GetValueOrDefault(Bot.Id)} now={Main.GameUpdateCount} " +
+			$"stuck={BuilderIsStuck()} claimable={HasClaimableWork()} builders=[{builders}] nextMissing={next.Kind}@{next.Tile} " +
+			$"stone={Inventory.Count(Avatar, ItemID.StoneBlock)} brick={Inventory.Count(Avatar, ItemID.GrayBrick)} wall={Inventory.Count(Avatar, ItemID.GrayBrickWall)} running={Bot.Brain.Current?.NameKey} at={Bot.CenterTile}");
 	}
 
 	// A piece still open to this bot: unbuilt, not given up, not claimed by another

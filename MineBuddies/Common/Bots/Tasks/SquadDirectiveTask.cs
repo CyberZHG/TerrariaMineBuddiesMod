@@ -32,6 +32,7 @@ public sealed class SquadDirectiveTask : BotTask
 	{
 		if (!SquadDirectives.Active)
 			return 0f;
+		SquadDebug();
 		// A build run needs planks/rope in hand. When out, the buddy heads back to base and
 		// restocks there — withdraw stored planks/rope, craft stone planks, or buy rope — then
 		// warps back to carry on. Away from base, this task drives the trip home (Tick); at
@@ -93,6 +94,27 @@ public sealed class SquadDirectiveTask : BotTask
 	const uint IdleYieldTicks = 180; // ~3s of no headway before giving the job up
 	const int DigFaceCapacity = 2; // how many buddies can usefully crowd a single-file dig face
 	uint lastWorkedAt;
+
+	uint lastSquadLog;
+
+	// Periodic per-buddy snapshot (only when DebugLogging is on) of exactly why this buddy works the
+	// squad job or stands off it: the frontier, how far it is from the face, whether it is out of
+	// material, over the dig-face capacity, has any target and can reach it, how long since it last
+	// made headway, and what task it is actually running. Turn on Mine Buddies > DebugLogging and
+	// read tModLoader's client.log (single-player) / server.log.
+	void SquadDebug()
+	{
+		if (!BotDiagnostics.Enabled || Main.GameUpdateCount - lastSquadLog < 60)
+			return;
+		lastSquadLog = Main.GameUpdateCount;
+		var faceTile = SquadDirectives.WorkAt(SquadDirectives.Frontier).First().tile;
+		float dFace = Vector2.Distance(Bot.Center, SquadDirectives.WorkCenter(faceTile)) / 16f;
+		bool found = FindTarget(out var t, out var w);
+		bool reach = found && CanReach(t, w);
+		bool dig = SquadDirectives.Kind is SquadKind.DigToEdge or SquadKind.DigToCavity;
+		BotDiagnostics.Log(Bot, $"SQUAD {SquadDirectives.Kind} {SquadDirectives.Dir} frontier={SquadDirectives.Frontier} face={faceTile} distToFace={dFace:0}t at={Bot.CenterTile} " +
+			$"outOfMat={OutOfBuildMaterial()} overCap={dig && OverFaceCapacity()} target={(found ? t.ToString() : "none")} reach={reach} idleAgeTicks={Main.GameUpdateCount - lastWorkedAt} running={Bot.Brain.Current?.NameKey}");
+	}
 
 	// True when at least DigFaceCapacity other buddies are already working the dig and sit closer to
 	// the face than this one — so this buddy would only be queued behind them with nothing to reach.
