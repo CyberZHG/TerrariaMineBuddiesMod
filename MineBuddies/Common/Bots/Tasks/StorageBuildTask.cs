@@ -159,6 +159,7 @@ public sealed class StorageBuildTask : BotTask
 	}
 
 	uint lastStorageLog;
+	uint lastStationTrace;
 
 	// Periodic per-buddy snapshot (only when DebugLogging is on) of why the base is / isn't building:
 	// every gate Evaluate checks, so a base that "won't build at all" is explained in the log. Turn on
@@ -662,6 +663,11 @@ public sealed class StorageBuildTask : BotTask
 			if (stone >= tripStone)
 			{
 				Detail = "heading to the furnace";
+				if (BotDiagnostics.Enabled && Main.GameUpdateCount - lastStationTrace > 120)
+				{
+					lastStationTrace = Main.GameUpdateCount;
+					BotDiagnostics.Log(Bot, $"FURNACE-REACH heading to furnace={furnace} atFurnace={atFurnace} stone={stone} brick={brick} motor={Bot.Motor.Describe()}{TerrainDump.Around(Bot.CenterTile, 16, 7)}");
+				}
 				// Tunnel AND scaffold, not just walk: once the base has walls up but no door yet
 				// (buddies never hang doors — the player supplies them), a builder can be fenced off
 				// from the furnace and then never crafts brick, so the base stalls at the first storey.
