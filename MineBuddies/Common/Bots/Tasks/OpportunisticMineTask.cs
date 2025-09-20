@@ -78,6 +78,13 @@ public sealed class OpportunisticMineTask : BotTask
 	{
 		if (cover != null)
 			return Priority;
+		// During a Commander's Baton squad job, every work/normal buddy belongs on that job (digging
+		// the face or waiting right by it). Opportunistic mining is Priority 85 — the same as the squad
+		// task — so without this a buddy that can't reach the dig face this instant wanders off to the
+		// nearest ore instead of staying put, which is exactly the "some bots run far" the player sees.
+		// Pausing it lets idle squad buddies fall to the squad-capped follow and stay at the dig.
+		if (Systems.SquadDirectives.Active)
+			return 0f;
 		if (Inventory.IsNearlyFull(Avatar) || Bot.StoreAfterDeath && Vector2.Distance(Bot.Center, Bot.Faction.BaseCenter) < StoreAfterDeathReach)
 			return 0f;
 		if (target is Point known && WithinReach(known) && Worthwhile(known.X, known.Y, PickPower(), PickTier(PickPower())))
