@@ -34,20 +34,41 @@ public sealed class FunctionBench : ModSystem
 		public Action Setup;
 		public Func<uint, Verdict?> Probe; // null = keep waiting until Timeout (then FAIL)
 		public int TimeoutTicks = 30 * 60;
+		// Crew sizes to run this case at (each is a separate run, named "Case[n]"). null = one run with
+		// the whole spawned crew. Crew-sensitive cases set this so a bug that only shows with several
+		// buddies (e.g. a squad job) is caught. Only the first n buddies are freed; the rest are parked.
+		public int[] BotCounts;
 	}
 
-	Case[] cases;
+	// When set, Crew is capped to the first n alive buddies for the active case run; the rest stay held
+	// (StillTask) so they don't take part. null = the whole alive crew.
+	static int? activeCrewSize;
+
+	readonly record struct Run(Case Bench, int? CrewSize)
+	{
+		public string Name => CrewSize is int n ? $"{Bench.Name}[{n}]" : Bench.Name;
+	}
+
+	Run[] runs;
 	int caseIndex = -1;
 	uint caseStartedAt;
 	readonly List<string> results = new();
 
-	static IEnumerable<Bot> Crew => BotWorldSystem.Bots.Where(bot => bot.IsAlive);
+	static IEnumerable<Bot> Crew
+	{
+		get
+		{
+			var alive = BotWorldSystem.Bots.Where(bot => bot.IsAlive);
+			return activeCrewSize is int n ? alive.Take(n) : alive;
+		}
+	}
 	static Bot Worker => Crew.FirstOrDefault();
 
 	public override void OnWorldUnload()
 	{
 		caseIndex = -1;
-		cases = null;
+		runs = null;
+		activeCrewSize = null;
 		results.Clear();
 	}
 
@@ -63,8 +84,8 @@ public sealed class FunctionBench : ModSystem
 			return;
 		if (Worker == null)
 			return;
-		cases ??= BuildCases().Where(Selected).ToArray();
-		if (caseIndex >= cases.Length)
+		runs ??= BuildRuns();
+		if (caseIndex >= runs.Length)
 			return;
 		if (caseIndex < 0)
 		{
@@ -75,27 +96,47 @@ public sealed class FunctionBench : ModSystem
 		uint elapsed = Main.GameUpdateCount - caseStartedAt;
 		if (elapsed < SettleTicks)
 			return;
-		var bench = cases[caseIndex];
+		var run = runs[caseIndex];
+		var bench = run.Bench;
 		Verdict? verdict = bench.Probe(elapsed - SettleTicks);
 		if (verdict == null && elapsed - SettleTicks < (uint)bench.TimeoutTicks)
 		{
 			if (Trace && (elapsed - SettleTicks) % 120 == 0)
 				foreach (var bot in BotWorldSystem.Bots.Where(b => b.Brain.Override == null))
-					BotDiagnostics.LogWorld($"func trace {bench.Name} t={elapsed - SettleTicks} {bot.Name}: task={bot.Brain.Current?.NameKey ?? "null"} detail='{bot.Brain.Current?.Detail}' at {bot.CenterTile} used={Inventory.UsedSlots(bot.Avatar)} {bot.Motor.Describe()}");
+					BotDiagnostics.LogWorld($"func trace {run.Name} t={elapsed - SettleTicks} {bot.Name}: task={bot.Brain.Current?.NameKey ?? "null"} detail='{bot.Brain.Current?.Detail}' at {bot.CenterTile} used={Inventory.UsedSlots(bot.Avatar)} {bot.Motor.Describe()}");
 			return;
 		}
 		var decided = verdict ?? new Verdict(false, "timed out");
-		results.Add($"{bench.Name}: {(decided.Pass ? "PASS" : "FAIL")}");
-		BotDiagnostics.LogWorld($"func bench {bench.Name}: {(decided.Pass ? "PASS" : "FAIL")} - {decided.Detail}");
-		if (caseIndex + 1 < cases.Length)
+		results.Add($"{run.Name}: {(decided.Pass ? "PASS" : "FAIL")}");
+		BotDiagnostics.LogWorld($"func bench {run.Name}: {(decided.Pass ? "PASS" : "FAIL")} - {decided.Detail}");
+		if (caseIndex + 1 < runs.Length)
 		{
 			StartCase(caseIndex + 1);
 			return;
 		}
-		caseIndex = cases.Length;
+		caseIndex = runs.Length;
 		ReleaseStandInOwner();
 		HoldEveryone();
 		BotDiagnostics.LogWorld($"func bench done: {results.Count(r => r.EndsWith("PASS"))}/{results.Count} passed ({string.Join(", ", results)})");
+	}
+
+	// Expand each selected case into one run per declared crew size (capped to the buddies actually
+	// spawned), or a single whole-crew run when it declares none.
+	Run[] BuildRuns()
+	{
+		int spawned = BotWorldSystem.Bots.Count(b => b.IsAlive);
+		var list = new List<Run>();
+		foreach (var bench in BuildCases().Where(Selected))
+		{
+			if (bench.BotCounts == null)
+			{
+				list.Add(new Run(bench, null));
+				continue;
+			}
+			foreach (int n in bench.BotCounts.Where(n => n <= spawned).DefaultIfEmpty(spawned).Distinct())
+				list.Add(new Run(bench, n));
+		}
+		return list.ToArray();
 	}
 
 	void StartCase(int index)
@@ -103,14 +144,15 @@ public sealed class FunctionBench : ModSystem
 		caseIndex = index;
 		ReleaseStandInOwner();
 		HoldEveryone();
+		activeCrewSize = runs[index].CrewSize;
 		ResetCrew();
 		try
 		{
-			cases[index].Setup();
+			runs[index].Bench.Setup();
 		}
 		catch (Exception e)
 		{
-			BotDiagnostics.LogWorld($"func bench {cases[index].Name}: setup threw {e.GetType().Name}: {e.Message}");
+			BotDiagnostics.LogWorld($"func bench {runs[index].Name}: setup threw {e.GetType().Name}: {e.Message}");
 		}
 		caseStartedAt = Main.GameUpdateCount;
 	}
@@ -788,6 +830,7 @@ public sealed class FunctionBench : ModSystem
 	{
 		Name = "SquadDig",
 		TimeoutTicks = 55 * 60,
+		BotCounts = new[] { 1, 3, 6 },
 		Setup = () =>
 		{
 			var o = DigOrigin;
