@@ -76,6 +76,13 @@ public sealed class SquadDirectiveTask : BotTask
 			return 0f;
 		}
 		restocking = false;
+		// A single-file dig face only has room for a few buddies to reach-mine it at once (its three
+		// stacked tiles); beyond that they just crowd the lane, contend for the same column and slow
+		// each other down (worse than one buddy). So only the few nearest the face work the dig; the
+		// rest yield to the squad-capped follow and wait clear, ready to rotate in. Platform/rope runs
+		// spread along the window, so they aren't capped.
+		if ((SquadDirectives.Kind is SquadKind.DigToEdge or SquadKind.DigToCavity) && OverFaceCapacity())
+			return IdleScore;
 		// Yield the job (drop below the follow cap) when this buddy has made no headway on it for a
 		// while — it can't reach the frontier (stranded across open air, or on a rope) or there is
 		// nothing left for it to do — so it frees up to follow the player / get back to base upkeep
@@ -96,6 +103,24 @@ public sealed class SquadDirectiveTask : BotTask
 	const uint IdleYieldTicks = 180; // ~3s of no headway before giving the job up
 	uint lastWorkedAt;
 	uint seenJobStart;
+	const int DigFaceCapacity = 3; // the three stacked tiles of a column can be reach-mined at once
+
+	// True when at least DigFaceCapacity other buddies are already working the dig closer to the face
+	// than this one, so this buddy would only crowd the lane behind them.
+	bool OverFaceCapacity()
+	{
+		var face = SquadDirectives.WorkCenter(SquadDirectives.WorkAt(SquadDirectives.Frontier).First().tile);
+		float myD = Vector2.DistanceSquared(Bot.Center, face);
+		int closer = 0;
+		foreach (var other in BotWorldSystem.Bots)
+		{
+			if (!other.IsAlive || other.Id == Bot.Id || other.Brain.Current is not SquadDirectiveTask)
+				continue;
+			if (Vector2.DistanceSquared(other.Center, face) < myD && ++closer >= DigFaceCapacity)
+				return true;
+		}
+		return false;
+	}
 
 	uint lastSquadLog;
 
@@ -198,18 +223,12 @@ public sealed class SquadDirectiveTask : BotTask
 			// Approach a plank from the walkway above it (so the buddy stands on the growing
 			// bridge and reaches down), not from the plank tile itself — which had it dropping
 			// below the platform and crawling along underneath.
-			bool digKind = SquadDirectives.Kind is SquadKind.DigToEdge or SquadKind.DigToCavity;
-			// For a dig, carve the way in rather than only walking: the face usually sits in solid rock
-			// a little off from where the crew stands (the player digs a pocket and commands from it),
-			// so a plain MoveTo dead-ends against the rock and the buddy never arrives. Aim at the LANE
-			// FLOOR of the target's column (not the exact tile, which may be the top row and pull the
-			// buddy up against rock it can't clear): tunnelling to the floor carves a body-height,
-			// walkable corridor along the lane, so the buddy ends up standing IN the lane next to the
-			// column and can then dig all three of its rows.
-			var approach = work == SquadWork.Platform ? center - new Vector2(0f, 16f)
-				: digKind ? SquadDirectives.WorkCenter(new Point(target.X, SquadDirectives.OriginY))
-				: center;
-			if (digKind)
+			var approach = work == SquadWork.Platform ? center - new Vector2(0f, 16f) : center;
+			// Walk toward the face normally so buddies spread along the lane and reach-mine their claimed
+			// column in parallel (mining reaches through rock). Only when genuinely stuck walking in — the
+			// face is walled off with no route (e.g. the player dug a pocket and commanded from it) — does
+			// a dig buddy carve its own way in, rather than standing against the rock forever.
+			if ((SquadDirectives.Kind is SquadKind.DigToEdge or SquadKind.DigToCavity) && Bot.Motor.IsStuck)
 			{
 				Bot.Motor.PlacementForbidden = false;
 				Bot.Motor.TunnelTo(approach, ReachRadius);
@@ -229,18 +248,9 @@ public sealed class SquadDirectiveTask : BotTask
 		Do(target, work);
 	}
 
-	bool CanReach(Point tile, SquadWork work) => work switch
-	{
-		SquadWork.Platform => Bot.Hands.CanReachPlatform(tile),
-		// For a dig, require the buddy to be right up against the column, not merely within pickaxe
-		// range: mining reaches THROUGH rock, so a buddy 5 tiles back would nibble the one tile it can
-		// line up on and then stall — unable to clear the rest of the column or walk closer past the
-		// rock between. Gating on close proximity makes it tunnel in and clear that rock first, so it
-		// ends up adjacent and can dig the whole column (and the frontier actually advances).
-		SquadWork.Dig => Vector2.Distance(Bot.Center, SquadDirectives.WorkCenter(tile)) <= ReachRadius
-			&& Bot.Hands.CanReach(null, tile),
-		_ => Bot.Hands.CanReach(null, tile)
-	};
+	bool CanReach(Point tile, SquadWork work) => work == SquadWork.Platform
+		? Bot.Hands.CanReachPlatform(tile)
+		: Bot.Hands.CanReach(null, tile);
 
 	void Do(Point tile, SquadWork work)
 	{
