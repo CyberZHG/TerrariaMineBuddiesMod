@@ -44,6 +44,7 @@ public sealed class BotBrain
 			new FightTask(bot),
 			new SquadDirectiveTask(bot),
 			new PickupTask(bot),
+			new TreasureTask(bot),
 			new OpportunisticMineTask(bot),
 			new HelpMineTask(bot),
 			new HelpChopTask(bot),

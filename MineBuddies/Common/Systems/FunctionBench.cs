@@ -499,24 +499,53 @@ public sealed class FunctionBench : ModSystem
 	Case LifeCrystalCase() => new()
 	{
 		Name = "LifeCrystal",
-		TimeoutTicks = 10 * 60,
+		TimeoutTicks = 20 * 60,
 		Setup = () =>
 		{
 			var bot = Worker;
 			bot.Avatar.ConsumedLifeCrystals = 0;
 			crystalMaxBefore = bot.Avatar.statLifeMax;
-			Add(bot, ItemID.CopperShortsword, 1);
-			Add(bot, ItemID.LifeCrystal, 1);
+			var o = LifeCrystalOrigin;
+			// A sealed room with the buddy at one end and a real world 2x2 Life Crystal (TileID.Heart --
+			// NOT the inventory ItemID.LifeCrystal, which shares its name) sitting on the floor a few
+			// tiles away. The buddy must walk over, MINE the crystal, pick up the drop and use it.
+			SealedRoom(o.X - 8, o.Y - 5, o.X + 6, o.Y);
+			PlaceHeart(o.X + 3, o.Y - 1); // 2 tiles tall, bottom row resting on the solid floor (o.Y+1)
+			PlaceAt(bot, o.X - 5, o.Y + 1);
+			Add(bot, ItemID.CopperPickaxe, 1);
 			Free(bot);
 		},
-		Probe = _ =>
+		Probe = elapsed =>
 		{
 			var bot = Worker;
-			if (bot.Avatar.ConsumedLifeCrystals >= 1 && Inventory.Count(bot.Avatar, ItemID.LifeCrystal) == 0)
-				return new Verdict(true, $"used a Life Crystal: max life {crystalMaxBefore} -> {bot.Avatar.statLifeMax}, consumed count {bot.Avatar.ConsumedLifeCrystals}");
+			var o = LifeCrystalOrigin;
+			var ct = Main.tile[o.X + 3, o.Y - 1];
+			if (Trace && elapsed % 120 == 0)
+				BotDiagnostics.LogWorld($"LIFECRYSTAL t={elapsed} crystalHasTile={ct.HasTile} type={(ct.HasTile ? ct.TileType : -1)} botTask={bot.Brain.Current?.NameKey} botAt={bot.CenterTile} maxLife={bot.Avatar.statLifeMax} crystalItem={Inventory.Count(bot.Avatar, ItemID.LifeCrystal)}");
+			bool crystalGone = !(ct.HasTile && ct.TileType == TileID.Heart);
+			if (crystalGone && bot.Avatar.statLifeMax > crystalMaxBefore)
+				return new Verdict(true, $"mined the world Life Crystal and used it: max life {crystalMaxBefore} -> {bot.Avatar.statLifeMax}");
 			return null;
 		},
 	};
+
+	Point LifeCrystalOrigin => new(Main.spawnTileX - 90, Main.spawnTileY + 30);
+
+	// Place a world 2x2 Life Crystal (TileID.Heart) with its top-left at (x,y); the four tiles carry
+	// the heart's frames so it reads as a real, mineable crystal that drops a Life Crystal when broken.
+	static void PlaceHeart(int x, int y)
+	{
+		for (int dx = 0; dx < 2; dx++)
+			for (int dy = 0; dy < 2; dy++)
+			{
+				var t = Main.tile[x + dx, y + dy];
+				t.ClearTile();
+				t.HasTile = true;
+				t.TileType = TileID.Heart;
+				t.TileFrameX = (short)(dx * 18);
+				t.TileFrameY = (short)(dy * 18);
+			}
+	}
 
 	// The deadlock fix: a complete, packed-full base must expand when the build task is
 	// evaluated (the expansion used to live only in Tick, which never ran).
