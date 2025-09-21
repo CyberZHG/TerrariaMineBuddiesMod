@@ -705,15 +705,21 @@ public sealed class StorageBuildTask : BotTask
 		}
 		var excluded = new System.Collections.Generic.HashSet<Point>();
 		var ore = BotWorldSystem.KnowledgeOf(Bot.Faction).NearestKnown(Bot.CenterTile, StoneTiles, excluded, 4000);
-		var target = ore ?? StoneBelowBase();
+		// Only sink the under-base stone shaft to BOOTSTRAP a brand-new base with no stored stone and no
+		// known ore anywhere. Once the base has any structure, never head down a deep shaft: the builder
+		// can't climb back out and ends up stranded far underground (seen 78 tiles down with 9000 stone
+		// sitting in the chests). Better to make no headway and let the stall-yield hand it other work.
+		var target = ore ?? (AnyStructurePlaced() ? (Point?)null : StoneBelowBase());
+		if (target is not Point dig)
+			return;
 		var pick = Bot.Hands.BestPickaxe;
-		if (pick != null && Bot.Hands.CanReach(pick, target))
-			Bot.Hands.Dig(target);
-		else
-			// No stored or reachable stone: walk toward the nearest known stone (don't sink an
-			// inescapable deep shaft). If none is reachable the builder makes no headway and the
-			// stall-yield frees it for other work rather than leaving it stuck underground.
-			Bot.Motor.MoveTo(target.ToWorldCoordinates(8f, 8f), 24f);
+		if (pick != null && Bot.Hands.CanReach(pick, dig))
+			Bot.Hands.Dig(dig);
+		else if (dig.Y <= StorageBase.FloorRow + 8)
+			// Walk toward nearby surface stone, but never toward a deep target (that drops the builder
+			// into an inescapable shaft). A deep-only option falls through to no movement, so the
+			// stall-yield frees the builder instead of stranding it underground.
+			Bot.Motor.MoveTo(dig.ToWorldCoordinates(8f, 8f), 24f);
 	}
 
 	// Kind of the first shell piece (Block/Wall/Platform) still missing, skipping
