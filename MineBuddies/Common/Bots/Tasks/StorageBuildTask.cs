@@ -170,6 +170,24 @@ public sealed class StorageBuildTask : BotTask
 			return;
 		lastStorageLog = Main.GameUpdateCount;
 		var next = StorageBase.Operations().FirstOrDefault(op => !StorageBase.IsSatisfied(op) && !GivenUp(op));
+		// Tally the still-unbuilt SHELL pieces (block/wall/platform) and WHY each is skipped, so we can
+		// see whether the shell is truly finished or has pieces being passed over (e.g. an outer-wall
+		// block that can't be supported yet, or one we gave up on) — that decides if brick is needed.
+		int shellLeft = 0, givenUp = 0, deferred = 0, noMat = 0, claimedOther = 0, buildableNow = 0;
+		Point firstShell = default;
+		foreach (var op in StorageBase.Operations())
+		{
+			if (op.Kind is not (BuildOpKind.Block or BuildOpKind.Wall or BuildOpKind.Platform) || StorageBase.IsSatisfied(op))
+				continue;
+			shellLeft++;
+			if (shellLeft == 1) firstShell = op.Tile;
+			if (GivenUp(op)) givenUp++;
+			else if (WallDeferred(op)) deferred++;
+			else if (StorageBase.ClaimedByOther(op.Tile, Bot.Id)) claimedOther++;
+			else if (!HasMaterialFor(op.Kind)) noMat++;
+			else buildableNow++;
+		}
+		BotDiagnostics.Log(Bot, $"BUILD-SHELL unbuiltShell={shellLeft} firstShell={firstShell} givenUp={givenUp} deferred={deferred} claimedByOther={claimedOther} lackMaterial={noMat} buildableNow={buildableNow} firstShellKind={FirstShellKind()}");
 		string builders = string.Join(",", StorageBase.Builders);
 		BotDiagnostics.Log(Bot, $"BUILD complete={StorageBase.IsComplete()} needExpand={StorageBase.NeedsExpansion()} " +
 			$"furnace={FindStation(TileID.Furnaces)} bench={FindStation(TileID.WorkBenches)} playerHome={StorageBase.PlayerAtHome()} " +
@@ -627,6 +645,25 @@ public sealed class StorageBuildTask : BotTask
 	const int WallReserve = 80;
 	const int PlatformReserve = 40;
 
+	// Pull a finished building item straight from the base's shelves when it holds some. Returns true
+	// when it handled the fetch (withdrew, or is travelling to the chest), so the caller stops here
+	// instead of falling through to mining stone / a furnace trip.
+	bool WithdrawStored(int itemType, int amount)
+	{
+		if (amount <= 0 || BaseStorage.ChestWith(Bot.Faction, itemType, Bot.Center) is not Terraria.Chest chest)
+			return false;
+		Detail = "fetching stored material";
+		var chestTile = BaseStorage.TileOf(chest);
+		if (Bot.Hands.CanReach(null, chestTile))
+			BaseStorage.Withdraw(Avatar, chest, itemType, amount);
+		else
+		{
+			Bot.Motor.PlacementForbidden = false;
+			TravelOrTunnel(chestTile.ToWorldCoordinates(16f, 16f), 24f);
+		}
+		return true;
+	}
+
 	void GatherStone()
 	{
 		Detail = "fetching materials for the base";
@@ -649,6 +686,18 @@ public sealed class StorageBuildTask : BotTask
 			return;
 		// Keep gray brick stocked for walls/platforms while at the furnace.
 		if (needsBrick && brick < GrayBrickReserve && stone >= 2 && atFurnace && CraftRepeat(ItemID.GrayBrick, GrayBrickReserve))
+			return;
+		// Use the base's OWN stored building material first. The base often already holds thousands of
+		// finished gray brick / brick wall (the player stocks it, or earlier crafting banked it) --
+		// withdrawing that is instant and needs no stone, no furnace, no bench. Without this the builder
+		// only knew how to mine stone and smelt new brick, so a base sitting on 7000+ stored bricks
+		// stalled with the builder forever hunting for stone it did not need. Gray brick covers blocks
+		// (placed directly), platforms (crafted from brick, no station) and walls (crafted at the bench);
+		// withdraw the finished brick wall too so walls need no bench trip.
+		int wall = Inventory.Count(Avatar, ItemID.GrayBrickWall);
+		if (needsBrick && brick < GrayBrickReserve && WithdrawStored(ItemID.GrayBrick, GrayBrickReserve - brick))
+			return;
+		if (shell == BuildOpKind.Wall && wall < WallReserve && WithdrawStored(ItemID.GrayBrickWall, WallReserve - wall))
 			return;
 
 		// Not at the station the next step needs: walk to it. Brick (furnace) comes

@@ -240,6 +240,7 @@ public static class Kit
 			types.Add(ItemID.StoneBlock);
 			types.Add(ItemID.GrayBrick);
 			types.Add(ItemID.GrayBrickWall);
+			types.Add(ItemID.StonePlatform);
 		}
 		return types;
 	}

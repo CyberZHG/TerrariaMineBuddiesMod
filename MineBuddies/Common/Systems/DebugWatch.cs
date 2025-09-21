@@ -63,7 +63,8 @@ public sealed class DebugWatch : ModSystem
 		var baseTile = StorageBase.Center.ToTileCoordinates();
 		BotDiagnostics.LogWorld($"ECONOMY spawn=({Main.spawnTileX},{Main.spawnTileY}) base=({baseTile.X},{baseTile.Y}) dist={System.Math.Abs(Main.spawnTileX - baseTile.X) + System.Math.Abs(Main.spawnTileY - baseTile.Y)}t "
 			+ $"complete={StorageBase.IsComplete()} shelves={StorageBase.Shelves} chests={chestCount} freeSlots={free} hasRoom={BaseStorage.HasRoom(faction)} needsExpansion={StorageBase.NeedsExpansion()} "
-			+ $"playerAtHome={StorageBase.PlayerAtHome()} furnaceNearSpawn={furnace?.ToString() ?? "NONE"} benchNearSpawn={bench?.ToString() ?? "NONE"}");
+			+ $"playerAtHome={StorageBase.PlayerAtHome()} furnaceNearSpawn={furnace?.ToString() ?? "NONE"} benchNearSpawn={bench?.ToString() ?? "NONE"} "
+				+ $"storedStone={BaseStorage.Count(faction, Terraria.ID.ItemID.StoneBlock)} storedGrayBrick={BaseStorage.Count(faction, Terraria.ID.ItemID.GrayBrick)}");
 		int donation = 0, donationChests = 0;
 		foreach (var chest in Main.chest)
 			if (chest != null && StorageBase.IsDonationChest(chest.x, chest.y))
