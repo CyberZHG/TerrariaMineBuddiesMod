@@ -1,4 +1,4 @@
 displayName = Mine Buddies
 author = cyberzhg
-version = 0.1.0
+version = 1.0.0
 buildIgnore = *.csproj, *.user, obj\*, bin\*, .vs\*, tools\*, *.md, .gitignore, .git\*, .idea\*
