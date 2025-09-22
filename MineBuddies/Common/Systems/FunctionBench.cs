@@ -399,6 +399,7 @@ public sealed class FunctionBench : ModSystem
 		ClassifyCase(),
 		BagKeepStoreCase(),
 		LifeCrystalCase(),
+		HalfBlockOreCase(),
 		ExpansionCase(),
 		StoreSurplusCase(),
 		DonationDrainCase(),
@@ -528,6 +529,42 @@ public sealed class FunctionBench : ModSystem
 			return null;
 		},
 	};
+
+	// A single copper ore tile hammered into a HALF-BLOCK on the floor a few tiles from the buddy. The
+	// buddy wants copper (empty bag) and can reach it, so it should walk over and mine it -- half-block
+	// form must not make it skip the ore.
+	Case HalfBlockOreCase() => new()
+	{
+		Name = "HalfBlockOre",
+		TimeoutTicks = 20 * 60,
+		Setup = () =>
+		{
+			var bot = Worker;
+			var o = HalfBlockOreOrigin;
+			SealedRoom(o.X - 8, o.Y - 5, o.X + 6, o.Y);
+			int ox = o.X + 3, oy = o.Y; // bottom interior row, resting on the solid floor (o.Y+1)
+			SetBlock(ox, oy, TileID.Copper);
+			WorldGen.PoundTile(ox, oy); // hammer the full ore block into a half-block
+			WorldGen.SquareTileFrame(ox, oy, true);
+			PlaceAt(bot, o.X - 5, o.Y + 1);
+			Add(bot, ItemID.CopperPickaxe, 1);
+			Free(bot);
+		},
+		Probe = elapsed =>
+		{
+			var bot = Worker;
+			var o = HalfBlockOreOrigin;
+			var ore = Main.tile[o.X + 3, o.Y];
+			if (Trace && elapsed % 120 == 0)
+				BotDiagnostics.LogWorld($"HALFORE t={elapsed} oreHasTile={ore.HasTile} type={(ore.HasTile ? ore.TileType : -1)} half={ore.IsHalfBlock} botTask={bot.Brain.Current?.NameKey} botAt={bot.CenterTile} copper={Inventory.Count(bot.Avatar, ItemID.CopperOre)}");
+			bool oreGone = !(ore.HasTile && ore.TileType == TileID.Copper);
+			if (oreGone)
+				return new Verdict(true, $"mined the half-block copper ore (held {Inventory.Count(bot.Avatar, ItemID.CopperOre)} ore)");
+			return null;
+		},
+	};
+
+	Point HalfBlockOreOrigin => new(Main.spawnTileX - 130, Main.spawnTileY + 30);
 
 	Point LifeCrystalOrigin => new(Main.spawnTileX - 90, Main.spawnTileY + 30);
 
